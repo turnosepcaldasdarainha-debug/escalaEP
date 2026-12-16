@@ -1,0 +1,121 @@
+<!DOCTYPE html>
+<html lang="pt-PT">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Escala EP — EP Caldas da Rainha</title>
+  <link rel="manifest" href="./manifest.webmanifest" />
+  <link rel="icon" href="./LogoEPCR-192.png" />
+  <link rel="stylesheet" href="./css/app.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <img src="./LogoEPCR-192.png" alt="EPCR" />
+      <div>
+        <h1>Escala EP <span style="display:inline;font-weight:400;">v1.0.0</span></h1>
+        <span id="syncStatusText">A ligar ao Google Drive...</span>
+      </div>
+    </div>
+
+    <div class="controls">
+      <div class="date-nav">
+        <button class="btn" id="btnPrevDay" title="Dia Anterior">◀</button>
+        <input type="date" id="datePicker" />
+        <button class="btn" id="btnNextDay" title="Dia Seguinte">▶</button>
+        <button class="btn" id="btnToday">Hoje</button>
+      </div>
+      <button class="btn" id="btnSync">🔄 Sincronizar</button>
+      <button class="btn btn-amber" id="btnAutoFill">⚡ Auto-Preencher</button>
+      <button class="btn btn-green" id="btnSaveDrive">💾 Guardar Drive</button>
+      <button class="btn btn-accent" id="btnPrint">🖨️ PDF / Imprimir</button>
+    </div>
+  </header>
+
+  <nav class="tabs">
+    <button class="tab-btn active" data-tab="escala">📋 Escala Diária</button>
+    <button class="tab-btn" data-tab="perfis">👤 Perfis e Restrições</button>
+    <button class="tab-btn" data-tab="chamada">📝 Folhas de Chamada</button>
+    <button class="tab-btn" data-tab="config">⚙️ Configuração Drive</button>
+  </nav>
+
+  <main class="container">
+    <!-- TAB 1: ESCALA DIÁRIA -->
+    <section id="tabEscala">
+      <div id="warningsBox" class="warnings-box hidden"></div>
+      <div class="layout-grid">
+        <aside class="card sidebar-panel">
+          <h3>Elementos de Serviço Hoje</h3>
+          <div id="sidebarShifts"></div>
+        </aside>
+        <div id="sheetDoc" class="sheet-doc"></div>
+      </div>
+    </section>
+
+    <!-- TAB 2: PERFIS E RESTRIÇÕES -->
+    <section id="tabPerfis" class="hidden">
+      <div class="card">
+        <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:10px;">
+          <div>
+            <h2 style="margin:0;">Perfis de Funções e Restrições de Postos</h2>
+            <p style="margin:2px 0 0;color:#64748b;font-size:12px;">Defina a função principal (não exclusiva) e os postos que cada elemento não pode fazer.</p>
+          </div>
+          <button class="btn btn-green" id="btnSaveProfiles">💾 Guardar Perfis no Drive</button>
+        </div>
+        <div style="overflow-x:auto;">
+          <table class="profiles-table">
+            <thead>
+              <tr>
+                <th style="width:70px;">Escala</th>
+                <th>Elemento</th>
+                <th style="width:200px;">Função Principal</th>
+                <th>Postos que NÃO pode fazer</th>
+              </tr>
+            </thead>
+            <tbody id="profilesTbody"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 3: FOLHAS DE CHAMADA -->
+    <section id="tabChamada" class="hidden">
+      <div id="chamadaContainer"></div>
+    </section>
+
+    <!-- TAB 4: CONFIGURAÇÃO -->
+    <section id="tabConfig" class="hidden">
+      <div class="card" style="max-width:600px;">
+        <h2>Ligação ao Google Apps Script (Drive)</h2>
+        <p style="font-size:12px;color:#64748b;">Usa o mesmo script da Turnos EP (atualizado com o novo <code>codigo_gs.txt</code>).</p>
+        <div style="margin-bottom:10px;">
+          <label style="display:block;font-weight:600;margin-bottom:4px;">URL do Web App (exec)</label>
+          <input id="cfgUrlInput" type="text" style="width:100%;padding:8px;border:1px solid #cbd5e1;border-radius:6px;" />
+        </div>
+        <div style="margin-bottom:12px;">
+          <label style="display:block;font-weight:600;margin-bottom:4px;">Chave Secreta (API_SECRET)</label>
+          <input id="cfgSecretInput" type="password" autocomplete="off" style="width:100%;padding:8px;border:1px solid #cbd5e1;border-radius:6px;" />
+        </div>
+        <button class="btn btn-accent" id="btnSaveCfg">Guardar Configuração</button>
+      </div>
+    </section>
+  </main>
+
+  <!-- MODAL DE ATRIBUIÇÃO DE POSTO -->
+  <div id="slotModal" class="modal-backdrop hidden">
+    <div class="modal-box">
+      <div class="modal-hdr">
+        <strong id="modalTitle">Atribuir Posto</strong>
+        <button class="btn" id="btnCloseModal" style="padding:3px 8px;">✕</button>
+      </div>
+      <div id="modalBody" class="modal-body"></div>
+    </div>
+  </div>
+
+  <div id="toast" class="toast hidden"></div>
+
+  <script src="./js/turnos-reader.js"></script>
+  <script src="./js/escala-engine.js"></script>
+  <script src="./js/app.js"></script>
+</body>
+</html>

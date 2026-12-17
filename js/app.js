@@ -1,4 +1,4 @@
-/* Escala EP v1.2.10 — Interface, Login (Turnos EP), 4 Níveis de Acesso, Sincronização Drive, Diligências, Chamadas, Relatórios e PDF */
+/* Escala EP v1.2.11 — Interface, Login (Turnos EP), 4 Níveis de Acesso, Sincronização Drive, Diligências, Chamadas, Relatórios e PDF */
 (function () {
   'use strict';
 
@@ -930,7 +930,7 @@
 
         // 1) Atualizar Verificação / Batimento de Grades (Zona Prisional 1.º e 2.º Piso)
         if (path.startsWith('diurno.piso1_') || path.startsWith('diurno.piso2_') || path === 'chefia.gradT1' || path === 'chefia.gradT2') {
-          const zp = [scale.diurno.piso1_1, scale.diurno.piso2_1].filter(Boolean);
+          const zp = [scale.diurno.piso1_1, scale.diurno.piso2_1, scale.diurno.piso1_2, scale.diurno.piso2_2].filter(Boolean);
           const uniqueZp = [];
           zp.forEach((z) => { if (!uniqueZp.includes(z)) uniqueZp.push(z); });
           const gradStr = [scale.chefia.gradT1, scale.chefia.gradT2].filter(Boolean).join(' / ');
@@ -1594,14 +1594,25 @@
     return null;
   }
 
+  const EXCLUDED_REPORT_ROLES = new Set(['Chefia', 'Graduado de Serviço']);
+
   function getReportVisibleElements(shiftKey, scale, analysis) {
     const rep = EscalaEngine.ensureReportShape(scale.relatorios[shiftKey], shiftKey);
     const hiddenElSet = new Set(rep.hiddenElements || []);
+    const elMap = (analysis && analysis.elementInfoMap) || {};
     const effectiveList = EscalaEngine.getEffectiveChamadaList(scale, analysis, shiftKey);
     const baseList = effectiveList
-      .filter(
-        (r) => r.rowType === 'scheduled' || String(r.label || '').trim() || String(r.name || '').trim() || String(r.turnosText || '').trim()
-      )
+      .filter((r) => {
+        const hasContent =
+          r.rowType === 'scheduled' ||
+          String(r.label || '').trim() ||
+          String(r.name || '').trim() ||
+          String(r.turnosText || '').trim();
+        if (!hasContent) return false;
+        const info = r.elementId ? elMap[String(r.elementId)] : null;
+        if (info && EXCLUDED_REPORT_ROLES.has(info.mainRole)) return false;
+        return true;
+      })
       .map((r, idx) => Object.assign({}, r, {
         repKey: r.rowType === 'scheduled' ? `sch:${r.origId}` : `chx:${r.extraIdx ?? idx}`
       }))
@@ -1863,10 +1874,16 @@
           </div>
 
           ${(() => {
-            const getShort = (fullName) =>
-              (window.HorasEPTurnosReader && HorasEPTurnosReader.getFirstAndLastName)
+            const getDisplayShort = (item) => {
+              const info = item && item.elementId && analysis.elementInfoMap
+                ? analysis.elementInfoMap[String(item.elementId)]
+                : null;
+              if (info && info.shortName) return info.shortName;
+              const fullName = String((item && item.name) || '').trim();
+              return (window.HorasEPTurnosReader && HorasEPTurnosReader.getFirstAndLastName)
                 ? HorasEPTurnosReader.getFirstAndLastName(fullName)
-                : String(fullName || '').trim();
+                : fullName;
+            };
 
             const renderElCells = (item, compact) => {
               if (!item) return '<td></td><td></td><td></td><td></td>';
@@ -1890,7 +1907,7 @@
 
               return `
                 <td><strong>${esc(item.label)}</strong></td>
-                <td style="text-align:left;${compact ? 'white-space:nowrap;overflow:hidden;text-overflow:ellipsis;' : ''}">${esc(compact ? getShort(item.name) : item.name)}</td>
+                <td style="text-align:left;${compact ? 'white-space:nowrap;overflow:hidden;text-overflow:ellipsis;' : ''}">${esc(compact ? getDisplayShort(item) : item.name)}</td>
                 <td>${esc(item.turnosText)}</td>
                 ${rubricaCell}`;
             };
@@ -2185,10 +2202,8 @@
     const dlNamesShortHtml = allElemsSorted
       .map((i) => {
         const full = String((i.el && i.el.name) || '').trim();
-        const flUp = ((window.HorasEPTurnosReader && HorasEPTurnosReader.getFirstAndLastName)
-          ? HorasEPTurnosReader.getFirstAndLastName(full)
-          : full).toUpperCase();
-        return `<option value="${esc(flUp)}">Nº ${esc(i.label)} — ${esc(full)}</option>`;
+        const habitualUp = String(i.shortName || full).trim().toUpperCase();
+        return `<option value="${esc(habitualUp)}">Nº ${esc(i.label)} — ${esc(full)}</option>`;
       })
       .join('');
 
@@ -2338,9 +2353,7 @@
           if (hit) {
             const full = String((hit.el && hit.el.name) || '').trim();
             const nameVal = sk === 'T1T2'
-              ? ((window.HorasEPTurnosReader && HorasEPTurnosReader.getFirstAndLastName)
-                  ? HorasEPTurnosReader.getFirstAndLastName(full)
-                  : full).toUpperCase()
+              ? String(hit.shortName || full).trim().toUpperCase()
               : full.toUpperCase();
             row.name = nameVal;
             const peer = container.querySelector(`input[data-rep-el-extra="${sk}"][data-idx="${idx}"][data-field="name"]`);

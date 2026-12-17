@@ -1,4 +1,4 @@
-/* Escala EP — Motor de Distribuição Automática, Validação e Relatórios (v1.2.9) */
+/* Escala EP — Motor de Distribuição Automática, Validação e Relatórios (v1.2.11) */
 (function (global) {
   'use strict';
 
@@ -1199,7 +1199,7 @@
         if (!str) return null;
         return Object.values(analysis.elementInfoMap).find((i) => i.label === str || i.shortName === str) || null;
       };
-      const zp = [d.piso1_1, d.piso2_1].filter(Boolean);
+      const zp = [d.piso1_1, d.piso2_1, d.piso1_2, d.piso2_2].filter(Boolean);
       const uniqueZp = [];
       zp.forEach((z) => { if (!uniqueZp.includes(z)) uniqueZp.push(z); });
       const pt = [d.patio_1, d.patio_2, d.patio_3].filter(Boolean);
@@ -1209,13 +1209,13 @@
 
       for (let i = 0; i < 2; i++) {
         const zInfo = uniqueZp[i] ? findInfo(uniqueZp[i]) : null;
-        rep.grades[i].num = setIf(rep.grades[i].num, zInfo ? zInfo.label : (uniqueZp[i] || ''));
-        rep.grades[i].elem = setIf(rep.grades[i].elem, zInfo ? zInfo.shortName : '');
-        rep.grades[i].graduado = setIf(rep.grades[i].graduado, gradStr);
+        rep.grades[i].num = zInfo ? zInfo.label : (uniqueZp[i] || '');
+        rep.grades[i].elem = zInfo ? zInfo.shortName : '';
+        rep.grades[i].graduado = gradStr;
 
         const pInfo = uniquePt[i] ? findInfo(uniquePt[i]) : null;
-        rep.patio[i].num = setIf(rep.patio[i].num, pInfo ? pInfo.label : (uniquePt[i] || ''));
-        rep.patio[i].elem = setIf(rep.patio[i].elem, pInfo ? pInfo.shortName : '');
+        rep.patio[i].num = pInfo ? pInfo.label : (uniquePt[i] || '');
+        rep.patio[i].elem = pInfo ? pInfo.shortName : '';
       }
     }
     return rep;

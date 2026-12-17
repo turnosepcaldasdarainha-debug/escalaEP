@@ -1,4 +1,4 @@
-/* Escala EP v1.2.5 — Estilos Principais, Relatórios e Impressão A4 */
+/* Escala EP v1.2.10 — Estilos Principais, Relatórios e Impressão A4 */
 :root {
   --bg: #f1f5f9;
   --card: #ffffff;
@@ -670,9 +670,9 @@ body {
 .hidden { display: none !important; }
 
 /* Print A4 */
-@page escala-page { size: A4 landscape; margin: 7mm; }
-@page chamada-page { size: A4 portrait; margin: 9mm; }
-@page relatorio-page { size: A4 portrait; margin: 7mm; }
+@page escala-page { size: A4 landscape; margin: 0; }
+@page chamada-page { size: A4 portrait; margin: 0; }
+@page relatorio-page { size: A4 portrait; margin: 0; }
 
 @media print {
   body { background: #fff; font-size: 10px; }
@@ -681,11 +681,15 @@ body {
   }
   .container { max-width: 100%; margin: 0; padding: 0; }
   .layout-grid { display: block; }
-  .sheet-doc { page: escala-page; border: none; padding: 0; }
+  .sheet-doc {
+    page: escala-page;
+    border: none;
+    padding: 7mm;
+  }
   .chamada-sheet {
     page: chamada-page;
     border: 1px solid #64748b;
-    margin: 0;
+    margin: 9mm;
   }
   .chamada-sheet + .chamada-sheet {
     page-break-before: always;
@@ -694,7 +698,7 @@ body {
   .rel-page {
     page: relatorio-page;
     border: 1px solid #64748b;
-    margin: 0;
+    margin: 7mm;
     padding: 8px;
     box-shadow: none;
   }

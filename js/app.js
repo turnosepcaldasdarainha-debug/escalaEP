@@ -1,4 +1,4 @@
-/* Escala EP v1.2.9 — Interface, Login (Turnos EP), 4 Níveis de Acesso, Sincronização Drive, Diligências, Chamadas, Relatórios e PDF */
+/* Escala EP v1.2.10 — Interface, Login (Turnos EP), 4 Níveis de Acesso, Sincronização Drive, Diligências, Chamadas, Relatórios e PDF */
 (function () {
   'use strict';
 
@@ -1570,17 +1570,24 @@
     if (mode === 'num') {
       return all.find((i) => String(i.label || '').trim().toLowerCase() === val) || null;
     }
+    const getFL = (name) =>
+      ((window.HorasEPTurnosReader && HorasEPTurnosReader.getFirstAndLastName)
+        ? HorasEPTurnosReader.getFirstAndLastName(name)
+        : String(name || '')).trim().toLowerCase();
+
     const exact = all.find(
       (i) =>
         String((i.el && i.el.name) || '').trim().toLowerCase() === val ||
-        String(i.shortName || '').trim().toLowerCase() === val
+        String(i.shortName || '').trim().toLowerCase() === val ||
+        getFL(i.el && i.el.name) === val
     );
     if (exact) return exact;
     if (val.length >= 3) {
       const partial = all.filter(
         (i) =>
           String((i.el && i.el.name) || '').toLowerCase().includes(val) ||
-          String(i.shortName || '').toLowerCase().includes(val)
+          String(i.shortName || '').toLowerCase().includes(val) ||
+          getFL(i.el && i.el.name).includes(val)
       );
       if (partial.length === 1) return partial[0];
     }
@@ -1873,9 +1880,10 @@
               </td>`;
 
               if (item.rowType === 'rep-extra') {
+                const nameListId = shiftKey === 'T1T2' ? 'dlRelNamesShort' : 'dlRelNamesFull';
                 return `
                   <td><input class="rep-inp center bold-inp" list="dlRelNums" data-rep-el-extra="${shiftKey}" data-idx="${item.repExtraIdx}" data-field="label" placeholder="Nº" value="${esc(item.label)}" /></td>
-                  <td><input class="rep-inp" list="dlRelNames" data-rep-el-extra="${shiftKey}" data-idx="${item.repExtraIdx}" data-field="name" placeholder="Nome..." value="${esc(item.name)}" /></td>
+                  <td><input class="rep-inp" list="${nameListId}" data-rep-el-extra="${shiftKey}" data-idx="${item.repExtraIdx}" data-field="name" placeholder="Nome..." value="${esc(item.name)}" /></td>
                   <td><input class="rep-inp center" data-rep-el-extra="${shiftKey}" data-idx="${item.repExtraIdx}" data-field="turnos" placeholder="${shiftKey === 'T1T2' ? 'T1/T2' : shiftKey}" value="${esc(item.turnosText)}" /></td>
                   ${rubricaCell}`;
               }
@@ -2168,11 +2176,28 @@
     const dlNamesHtml = allElemsSorted
       .map((i) => `<option value="${esc(i.shortName)}">Nº ${esc(i.label)} — ${esc(i.el.name)}</option>`)
       .join('');
+    const dlNamesFullHtml = allElemsSorted
+      .map((i) => {
+        const fullUp = String((i.el && i.el.name) || '').trim().toUpperCase();
+        return `<option value="${esc(fullUp)}">Nº ${esc(i.label)} — ${esc(i.shortName)}</option>`;
+      })
+      .join('');
+    const dlNamesShortHtml = allElemsSorted
+      .map((i) => {
+        const full = String((i.el && i.el.name) || '').trim();
+        const flUp = ((window.HorasEPTurnosReader && HorasEPTurnosReader.getFirstAndLastName)
+          ? HorasEPTurnosReader.getFirstAndLastName(full)
+          : full).toUpperCase();
+        return `<option value="${esc(flUp)}">Nº ${esc(i.label)} — ${esc(full)}</option>`;
+      })
+      .join('');
 
     const container = document.getElementById('relatoriosContainer');
     container.innerHTML = `
       <datalist id="dlRelNums">${dlNumsHtml}</datalist>
       <datalist id="dlRelNames">${dlNamesHtml}</datalist>
+      <datalist id="dlRelNamesFull">${dlNamesFullHtml}</datalist>
+      <datalist id="dlRelNamesShort">${dlNamesShortHtml}</datalist>
       <div class="rel-toolbar no-print">
         <div class="rel-subtabs">
           ${['T0', 'T1T2', 'T3'].map((sk) => `
@@ -2311,7 +2336,12 @@
         if (field === 'label') {
           const hit = findElementQuick(analysis, 'num', inp.value);
           if (hit) {
-            const nameVal = sk === 'T1T2' ? hit.shortName : hit.el.name;
+            const full = String((hit.el && hit.el.name) || '').trim();
+            const nameVal = sk === 'T1T2'
+              ? ((window.HorasEPTurnosReader && HorasEPTurnosReader.getFirstAndLastName)
+                  ? HorasEPTurnosReader.getFirstAndLastName(full)
+                  : full).toUpperCase()
+              : full.toUpperCase();
             row.name = nameVal;
             const peer = container.querySelector(`input[data-rep-el-extra="${sk}"][data-idx="${idx}"][data-field="name"]`);
             if (peer) peer.value = nameVal;

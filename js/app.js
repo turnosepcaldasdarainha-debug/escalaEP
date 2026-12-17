@@ -1,4 +1,4 @@
-/* Escala EP v1.2.8 — Interface, Login (Turnos EP), 4 Níveis de Acesso, Sincronização Drive, Diligências, Chamadas, Relatórios e PDF */
+/* Escala EP v1.2.9 — Interface, Login (Turnos EP), 4 Níveis de Acesso, Sincronização Drive, Diligências, Chamadas, Relatórios e PDF */
 (function () {
   'use strict';
 
@@ -1563,19 +1563,75 @@
     return { totalPlus, totalMinus, aposMov, existente, diff, totalGeral };
   }
 
+  function findElementQuick(analysis, mode, rawVal) {
+    const val = String(rawVal || '').trim().toLowerCase();
+    if (!val) return null;
+    const all = Object.values((analysis && analysis.elementInfoMap) || {});
+    if (mode === 'num') {
+      return all.find((i) => String(i.label || '').trim().toLowerCase() === val) || null;
+    }
+    const exact = all.find(
+      (i) =>
+        String((i.el && i.el.name) || '').trim().toLowerCase() === val ||
+        String(i.shortName || '').trim().toLowerCase() === val
+    );
+    if (exact) return exact;
+    if (val.length >= 3) {
+      const partial = all.filter(
+        (i) =>
+          String((i.el && i.el.name) || '').toLowerCase().includes(val) ||
+          String(i.shortName || '').toLowerCase().includes(val)
+      );
+      if (partial.length === 1) return partial[0];
+    }
+    return null;
+  }
+
+  function getReportVisibleElements(shiftKey, scale, analysis) {
+    const rep = EscalaEngine.ensureReportShape(scale.relatorios[shiftKey], shiftKey);
+    const hiddenElSet = new Set(rep.hiddenElements || []);
+    const effectiveList = EscalaEngine.getEffectiveChamadaList(scale, analysis, shiftKey);
+    const baseList = effectiveList
+      .filter(
+        (r) => r.rowType === 'scheduled' || String(r.label || '').trim() || String(r.name || '').trim() || String(r.turnosText || '').trim()
+      )
+      .map((r, idx) => Object.assign({}, r, {
+        repKey: r.rowType === 'scheduled' ? `sch:${r.origId}` : `chx:${r.extraIdx ?? idx}`
+      }))
+      .filter((r) => !hiddenElSet.has(r.repKey));
+
+    const extraEls = (rep.extraElements || []).map((r, idx) => ({
+      rowType: 'rep-extra',
+      repExtraIdx: idx,
+      label: r.label || '',
+      name: r.name || '',
+      turnosText: r.turnos || ''
+    }));
+
+    return { list: [...baseList, ...extraEls], hiddenElSet };
+  }
+
   function buildSingleReportHtml(shiftKey, scale, analysis, dateStr, isActiveOnScreen) {
     const meta = REPORT_META[shiftKey];
     const rep = EscalaEngine.ensureReportShape(scale.relatorios[shiftKey], shiftKey);
     scale.relatorios[shiftKey] = rep;
 
-    const effectiveList = EscalaEngine.getEffectiveChamadaList(scale, analysis, shiftKey);
-    const list = effectiveList.filter(
-      (r) => r.rowType === 'scheduled' || String(r.label || '').trim() || String(r.name || '').trim() || String(r.turnosText || '').trim()
-    );
+    const { list, hiddenElSet } = getReportVisibleElements(shiftKey, scale, analysis);
     const listCount = countFilledChamadaRows(list);
-    const swapsList = shiftKey === 'T0'
+
+    const hiddenSwSet = new Set(rep.hiddenSwaps || []);
+    const rawSwapsList = shiftKey === 'T0'
       ? analysis.swapDetails.t0
       : (shiftKey === 'T3' ? analysis.swapDetails.t3 : analysis.swapDetails.diurno);
+
+    const visibleAutoSwaps = rawSwapsList
+      .map((sw, idx) => Object.assign({}, sw, {
+        swapKey: `${sw.ownerLabel}|${sw.doerLabel}|${sw.shiftCode || ''}|${idx}`
+      }))
+      .filter((sw) => !hiddenSwSet.has(sw.swapKey));
+
+    const extraSwaps = rep.extraSwaps || [];
+
     const gradName = shiftKey === 'T0'
       ? scale.chefia.gradT0
       : (shiftKey === 'T3'
@@ -1590,17 +1646,37 @@
     const pt = computePopTotals(pop);
 
     let swapRowsHtml = '';
-    if (swapsList.length > 0) {
-      swapsList.forEach((sw) => {
-        swapRowsHtml += `<tr style="height:22px;">
-          <td style="text-align:left;">${esc(sw.ownerName || '—')}</td>
-          <td><strong>${esc(sw.ownerLabel)}</strong></td>
-          <td style="text-align:left;">${esc(sw.doerName || '—')}</td>
-          <td><strong>${esc(sw.doerLabel)}</strong></td>
-          <td>${esc(sw.shiftCode || '')}</td>
-        </tr>`;
-      });
-    } else {
+    visibleAutoSwaps.forEach((sw) => {
+      swapRowsHtml += `<tr style="height:22px;">
+        <td style="text-align:left;">${esc(sw.ownerName || '—')}</td>
+        <td><strong>${esc(sw.ownerLabel)}</strong></td>
+        <td style="text-align:left;">${esc(sw.doerName || '—')}</td>
+        <td><strong>${esc(sw.doerLabel)}</strong></td>
+        <td>
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:4px;">
+            <span style="flex:1;text-align:center;">${esc(sw.shiftCode || '')}</span>
+            <button type="button" class="btn-tiny btn-tiny-danger no-print" data-del-rel-swap="${shiftKey}" data-swap-key="${esc(sw.swapKey)}" title="Remover linha">✕</button>
+          </div>
+        </td>
+      </tr>`;
+    });
+
+    extraSwaps.forEach((sw, idx) => {
+      swapRowsHtml += `<tr style="height:24px;">
+        <td><input class="rep-inp" list="dlRelNames" data-rep-swap-extra="${shiftKey}" data-idx="${idx}" data-field="ownerName" placeholder="Nome escalado..." value="${esc(sw.ownerName)}" /></td>
+        <td><input class="rep-inp center bold-inp" list="dlRelNums" data-rep-swap-extra="${shiftKey}" data-idx="${idx}" data-field="ownerLabel" placeholder="Nº" value="${esc(sw.ownerLabel)}" /></td>
+        <td><input class="rep-inp" list="dlRelNames" data-rep-swap-extra="${shiftKey}" data-idx="${idx}" data-field="doerName" placeholder="Nome efetua..." value="${esc(sw.doerName)}" /></td>
+        <td><input class="rep-inp center bold-inp" list="dlRelNums" data-rep-swap-extra="${shiftKey}" data-idx="${idx}" data-field="doerLabel" placeholder="Nº" value="${esc(sw.doerLabel)}" /></td>
+        <td>
+          <div style="display:flex;align-items:center;gap:4px;">
+            <input class="rep-inp center" data-rep-swap-extra="${shiftKey}" data-idx="${idx}" data-field="shiftCode" placeholder="ex: T1" value="${esc(sw.shiftCode)}" />
+            <button type="button" class="btn-tiny btn-tiny-danger no-print" data-del-rel-swap="${shiftKey}" data-extra-idx="${idx}" title="Remover linha">✕</button>
+          </div>
+        </td>
+      </tr>`;
+    });
+
+    if (visibleAutoSwaps.length === 0 && extraSwaps.length === 0) {
       swapRowsHtml = `<tr style="height:22px;"><td colspan="5" style="color:#64748b;">Sem trocas registadas para este turno</td></tr>`;
     }
 
@@ -1766,9 +1842,15 @@
             </div>
           </div>
 
-          <div class="section-bar">${esc(meta.elementsTitle)}</div>
+          <div class="section-bar" style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
+            <span>${esc(meta.elementsTitle)}</span>
+            <span class="no-print" style="display:flex;gap:4px;">
+              ${hiddenElSet.size > 0 ? `<button type="button" class="btn-tiny" data-restore-rel-el="${shiftKey}" title="Repor elementos removidos">↺ Repor (${hiddenElSet.size})</button>` : ''}
+              <button type="button" class="btn-tiny" data-add-rel-el="${shiftKey}">+ Linha</button>
+            </span>
+          </div>
           <div class="rel-stats-row">
-            <span><strong>Serviço:</strong> ${listCount}</span>
+            <span><strong>Serviço:</strong> <span id="relServCount-${shiftKey}">${listCount}</span></span>
             <label><strong>Faltas:</strong> <input class="rep-stat-inp" data-rep="${shiftKey}" data-path="faltas" value="${esc(rep.faltas)}" /></label>
             ${shiftKey === 'T1T2' ? `<label><strong>Apresentações:</strong> <input class="rep-stat-inp" data-rep="${shiftKey}" data-path="apresentacoes" value="${esc(rep.apresentacoes)}" /></label>` : ''}
           </div>
@@ -1779,25 +1861,41 @@
                 ? HorasEPTurnosReader.getFirstAndLastName(fullName)
                 : String(fullName || '').trim();
 
+            const renderElCells = (item, compact) => {
+              if (!item) return '<td></td><td></td><td></td><td></td>';
+              const delAttr = item.rowType === 'rep-extra'
+                ? `data-extra-idx="${item.repExtraIdx}"`
+                : `data-rep-key="${esc(item.repKey)}"`;
+              const rubricaCell = `<td class="rubrica-cell">
+                <div style="display:flex;align-items:center;justify-content:flex-end;">
+                  <button type="button" class="btn-tiny btn-tiny-danger no-print" data-del-rel-el="${shiftKey}" ${delAttr} title="Remover elemento">✕</button>
+                </div>
+              </td>`;
+
+              if (item.rowType === 'rep-extra') {
+                return `
+                  <td><input class="rep-inp center bold-inp" list="dlRelNums" data-rep-el-extra="${shiftKey}" data-idx="${item.repExtraIdx}" data-field="label" placeholder="Nº" value="${esc(item.label)}" /></td>
+                  <td><input class="rep-inp" list="dlRelNames" data-rep-el-extra="${shiftKey}" data-idx="${item.repExtraIdx}" data-field="name" placeholder="Nome..." value="${esc(item.name)}" /></td>
+                  <td><input class="rep-inp center" data-rep-el-extra="${shiftKey}" data-idx="${item.repExtraIdx}" data-field="turnos" placeholder="${shiftKey === 'T1T2' ? 'T1/T2' : shiftKey}" value="${esc(item.turnosText)}" /></td>
+                  ${rubricaCell}`;
+              }
+
+              return `
+                <td><strong>${esc(item.label)}</strong></td>
+                <td style="text-align:left;${compact ? 'white-space:nowrap;overflow:hidden;text-overflow:ellipsis;' : ''}">${esc(compact ? getShort(item.name) : item.name)}</td>
+                <td>${esc(item.turnosText)}</td>
+                ${rubricaCell}`;
+            };
+
             if (shiftKey === 'T1T2' && list.length > 0) {
               const half = Math.ceil(list.length / 2);
               const leftList = list.slice(0, half);
               const rightList = list.slice(half);
               let rowsHtml = '';
               for (let i = 0; i < half; i++) {
-                const l = leftList[i];
-                const r = rightList[i];
                 rowsHtml += `<tr style="height:22px;">
-                  <td><strong>${esc(l.label)}</strong></td>
-                  <td style="text-align:left;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${esc(getShort(l.name))}</td>
-                  <td>${esc(l.turnosText)}</td>
-                  <td class="rubrica-cell">&nbsp;</td>
-                  ${r ? `
-                  <td><strong>${esc(r.label)}</strong></td>
-                  <td style="text-align:left;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${esc(getShort(r.name))}</td>
-                  <td>${esc(r.turnosText)}</td>
-                  <td class="rubrica-cell">&nbsp;</td>` : `
-                  <td></td><td></td><td></td><td></td>`}
+                  ${renderElCells(leftList[i], true)}
+                  ${renderElCells(rightList[i], true)}
                 </tr>`;
               }
               return `
@@ -1825,14 +1923,20 @@
                   <th style="width:32%;">Rubrica</th>
                 </tr>
                 ${list.length
-                  ? list.map((r) => `<tr style="height:26px;"><td><strong>${esc(r.label)}</strong></td><td style="text-align:left;">${esc(r.name)}</td><td>${esc(r.turnosText)}</td><td class="rubrica-cell">&nbsp;</td></tr>`).join('')
+                  ? list.map((r) => `<tr style="height:26px;">${renderElCells(r, false)}</tr>`).join('')
                   : '<tr><td colspan="4">Sem elementos</td></tr>'}
               </table>`;
           })()}
 
           ${specificHtml}
 
-          <div class="section-bar">Trocas de Serviço / Turno entre Elementos de Vigilância</div>
+          <div class="section-bar" style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
+            <span>Trocas de Serviço / Turno entre Elementos de Vigilância</span>
+            <span class="no-print" style="display:flex;gap:4px;">
+              ${hiddenSwSet.size > 0 ? `<button type="button" class="btn-tiny" data-restore-rel-swap="${shiftKey}" title="Repor trocas removidas">↺ Repor (${hiddenSwSet.size})</button>` : ''}
+              <button type="button" class="btn-tiny" data-add-rel-swap="${shiftKey}">+ Linha</button>
+            </span>
+          </div>
           <table class="grid-table compact-table">
             <tr>
               <th colspan="2">Escalado para prestar serviço</th>
@@ -2055,8 +2159,20 @@
       scale.relatorios[sk] = EscalaEngine.syncReportFromScale(scale.relatorios[sk], sk, scale, analysis, false);
     });
 
+    const allElemsSorted = Object.values(analysis.elementInfoMap || {}).sort(
+      (a, b) => a.scaleNum - b.scaleNum || a.label.localeCompare(b.label, 'pt-PT')
+    );
+    const dlNumsHtml = allElemsSorted
+      .map((i) => `<option value="${esc(i.label)}">${esc(i.shortName)}</option>`)
+      .join('');
+    const dlNamesHtml = allElemsSorted
+      .map((i) => `<option value="${esc(i.shortName)}">Nº ${esc(i.label)} — ${esc(i.el.name)}</option>`)
+      .join('');
+
     const container = document.getElementById('relatoriosContainer');
     container.innerHTML = `
+      <datalist id="dlRelNums">${dlNumsHtml}</datalist>
+      <datalist id="dlRelNames">${dlNamesHtml}</datalist>
       <div class="rel-toolbar no-print">
         <div class="rel-subtabs">
           ${['T0', 'T1T2', 'T3'].map((sk) => `
@@ -2133,6 +2249,182 @@
       showToast('Postos e rotações atualizados a partir da escala!');
       renderRelatoriosTab();
     };
+    // + Linha (Elementos de Vigilância)
+    container.querySelectorAll('[data-add-rel-el]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const sk = btn.dataset.addRelEl;
+        const rep = scale.relatorios[sk];
+        if (!Array.isArray(rep.extraElements)) rep.extraElements = [];
+        const newIdx = rep.extraElements.length;
+        rep.extraElements.push({ label: '', name: '', turnos: sk === 'T1T2' ? '' : sk });
+        scale.manualEdited = true;
+        scale.updatedAt = Date.now();
+        saveLocal(LOCAL_ESCALA_KEY, escalaData);
+        renderRelatoriosTab();
+        const inp = container.querySelector(`input[data-rep-el-extra="${sk}"][data-idx="${newIdx}"][data-field="label"]`);
+        if (inp) inp.focus();
+      });
+    });
+
+    // ✕ Remover linha (Elementos de Vigilância)
+    container.querySelectorAll('[data-del-rel-el]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const sk = btn.dataset.delRelEl;
+        const rep = scale.relatorios[sk];
+        if (btn.dataset.extraIdx !== undefined) {
+          rep.extraElements.splice(Number(btn.dataset.extraIdx), 1);
+        } else if (btn.dataset.repKey) {
+          if (!Array.isArray(rep.hiddenElements)) rep.hiddenElements = [];
+          if (!rep.hiddenElements.includes(btn.dataset.repKey)) {
+            rep.hiddenElements.push(btn.dataset.repKey);
+          }
+        }
+        scale.manualEdited = true;
+        scale.updatedAt = Date.now();
+        saveLocal(LOCAL_ESCALA_KEY, escalaData);
+        renderRelatoriosTab();
+      });
+    });
+
+    // ↺ Repor elementos removidos
+    container.querySelectorAll('[data-restore-rel-el]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const sk = btn.dataset.restoreRelEl;
+        scale.relatorios[sk].hiddenElements = [];
+        scale.manualEdited = true;
+        scale.updatedAt = Date.now();
+        saveLocal(LOCAL_ESCALA_KEY, escalaData);
+        renderRelatoriosTab();
+      });
+    });
+
+    // Pesquisa rápida (N.º <-> Nome) nos Elementos acrescentados
+    container.querySelectorAll('[data-rep-el-extra]').forEach((inp) => {
+      inp.addEventListener('input', () => {
+        const sk = inp.dataset.repElExtra;
+        const idx = Number(inp.dataset.idx);
+        const field = inp.dataset.field;
+        const row = scale.relatorios[sk].extraElements[idx];
+        if (!row) return;
+        row[field] = inp.value;
+
+        if (field === 'label') {
+          const hit = findElementQuick(analysis, 'num', inp.value);
+          if (hit) {
+            const nameVal = sk === 'T1T2' ? hit.shortName : hit.el.name;
+            row.name = nameVal;
+            const peer = container.querySelector(`input[data-rep-el-extra="${sk}"][data-idx="${idx}"][data-field="name"]`);
+            if (peer) peer.value = nameVal;
+          }
+        } else if (field === 'name') {
+          const hit = findElementQuick(analysis, 'name', inp.value);
+          if (hit) {
+            row.label = hit.label;
+            const peer = container.querySelector(`input[data-rep-el-extra="${sk}"][data-idx="${idx}"][data-field="label"]`);
+            if (peer) peer.value = hit.label;
+          }
+        }
+
+        const countEl = document.getElementById(`relServCount-${sk}`);
+        if (countEl) {
+          const { list } = getReportVisibleElements(sk, scale, analysis);
+          countEl.textContent = String(countFilledChamadaRows(list));
+        }
+
+        scale.manualEdited = true;
+        scale.updatedAt = Date.now();
+        saveLocal(LOCAL_ESCALA_KEY, escalaData);
+      });
+    });
+
+    // + Linha (Trocas de Serviço)
+    container.querySelectorAll('[data-add-rel-swap]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const sk = btn.dataset.addRelSwap;
+        const rep = scale.relatorios[sk];
+        if (!Array.isArray(rep.extraSwaps)) rep.extraSwaps = [];
+        const newIdx = rep.extraSwaps.length;
+        rep.extraSwaps.push({
+          ownerName: '',
+          ownerLabel: '',
+          doerName: '',
+          doerLabel: '',
+          shiftCode: sk === 'T1T2' ? '' : sk
+        });
+        scale.manualEdited = true;
+        scale.updatedAt = Date.now();
+        saveLocal(LOCAL_ESCALA_KEY, escalaData);
+        renderRelatoriosTab();
+        const inp = container.querySelector(`input[data-rep-swap-extra="${sk}"][data-idx="${newIdx}"][data-field="ownerLabel"]`);
+        if (inp) inp.focus();
+      });
+    });
+
+    // ✕ Remover linha (Trocas de Serviço)
+    container.querySelectorAll('[data-del-rel-swap]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const sk = btn.dataset.delRelSwap;
+        const rep = scale.relatorios[sk];
+        if (btn.dataset.extraIdx !== undefined) {
+          rep.extraSwaps.splice(Number(btn.dataset.extraIdx), 1);
+        } else if (btn.dataset.swapKey) {
+          if (!Array.isArray(rep.hiddenSwaps)) rep.hiddenSwaps = [];
+          if (!rep.hiddenSwaps.includes(btn.dataset.swapKey)) {
+            rep.hiddenSwaps.push(btn.dataset.swapKey);
+          }
+        }
+        scale.manualEdited = true;
+        scale.updatedAt = Date.now();
+        saveLocal(LOCAL_ESCALA_KEY, escalaData);
+        renderRelatoriosTab();
+      });
+    });
+
+    // ↺ Repor trocas removidas
+    container.querySelectorAll('[data-restore-rel-swap]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const sk = btn.dataset.restoreRelSwap;
+        scale.relatorios[sk].hiddenSwaps = [];
+        scale.manualEdited = true;
+        scale.updatedAt = Date.now();
+        saveLocal(LOCAL_ESCALA_KEY, escalaData);
+        renderRelatoriosTab();
+      });
+    });
+
+    // Pesquisa rápida (N.º <-> Nome) nas Trocas acrescentadas
+    container.querySelectorAll('[data-rep-swap-extra]').forEach((inp) => {
+      inp.addEventListener('input', () => {
+        const sk = inp.dataset.repSwapExtra;
+        const idx = Number(inp.dataset.idx);
+        const field = inp.dataset.field;
+        const row = scale.relatorios[sk].extraSwaps[idx];
+        if (!row) return;
+        row[field] = inp.value;
+
+        const pairMap = {
+          ownerLabel: { mode: 'num', target: 'ownerName' },
+          ownerName: { mode: 'name', target: 'ownerLabel' },
+          doerLabel: { mode: 'num', target: 'doerName' },
+          doerName: { mode: 'name', target: 'doerLabel' }
+        };
+        const map = pairMap[field];
+        if (map) {
+          const hit = findElementQuick(analysis, map.mode, inp.value);
+          if (hit) {
+            const val = map.mode === 'num' ? hit.shortName : hit.label;
+            row[map.target] = val;
+            const peer = container.querySelector(`input[data-rep-swap-extra="${sk}"][data-idx="${idx}"][data-field="${map.target}"]`);
+            if (peer) peer.value = val;
+          }
+        }
+
+        scale.manualEdited = true;
+        scale.updatedAt = Date.now();
+        saveLocal(LOCAL_ESCALA_KEY, escalaData);
+      });
+    });
+
     document.getElementById('btnCopyPrevPop').onclick = () => copyPrevPopIntoReport(currentReportShift);
     document.getElementById('btnPrintRelOne').onclick = () => triggerPrint('relatorio');
     document.getElementById('btnPrintRelAll').onclick = () => triggerPrint('relatorios-all');

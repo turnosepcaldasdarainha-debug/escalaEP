@@ -1,4 +1,4 @@
-/* Escala EP — Motor de Distribuição Automática, Validação e Relatórios (v1.2.6) */
+/* Escala EP — Motor de Distribuição Automática, Validação e Relatórios (v1.2.9) */
 (function (global) {
   'use strict';
 
@@ -137,7 +137,11 @@
       obs: '',
       ocorrencias: '',
       pop: createEmptyPopData(),
-      mudancasCela: createEmptyCellChangeRows(3)
+      mudancasCela: createEmptyCellChangeRows(3),
+      extraElements: [],
+      hiddenElements: [],
+      extraSwaps: [],
+      hiddenSwaps: []
     };
     if (shiftKey === 'T1T2') {
       base.grades = [
@@ -254,6 +258,28 @@
     out.mudancasCela = Array.isArray(rep.mudancasCela) && rep.mudancasCela.length
       ? rep.mudancasCela.map((r) => Object.assign({ nome: '', de: '', para: '', motivo: '' }, r || {}))
       : base.mudancasCela;
+    out.extraElements = Array.isArray(rep.extraElements)
+      ? rep.extraElements.map((r) => ({
+          label: String((r && r.label) || ''),
+          name: String((r && r.name) || ''),
+          turnos: String((r && r.turnos) || '')
+        }))
+      : [];
+    out.hiddenElements = Array.isArray(rep.hiddenElements)
+      ? rep.hiddenElements.map((x) => String(x))
+      : [];
+    out.extraSwaps = Array.isArray(rep.extraSwaps)
+      ? rep.extraSwaps.map((r) => ({
+          ownerName: String((r && r.ownerName) || ''),
+          ownerLabel: String((r && r.ownerLabel) || ''),
+          doerName: String((r && r.doerName) || ''),
+          doerLabel: String((r && r.doerLabel) || ''),
+          shiftCode: String((r && r.shiftCode) || '')
+        }))
+      : [];
+    out.hiddenSwaps = Array.isArray(rep.hiddenSwaps)
+      ? rep.hiddenSwaps.map((x) => String(x))
+      : [];
 
     if (shiftKey === 'T1T2') {
       out.grades = Array.isArray(rep.grades) && rep.grades.length >= 2

@@ -1,4 +1,4 @@
-/* Escala EP v1.2.11 — Interface, Login (Turnos EP), 4 Níveis de Acesso, Sincronização Drive, Diligências, Chamadas, Relatórios e PDF */
+/* Escala EP v1.2.12 — Interface, Login (Turnos EP), 4 Níveis de Acesso, Sincronização Drive, Diligências, Chamadas, Relatórios e PDF */
 (function () {
   'use strict';
 
@@ -1356,9 +1356,19 @@
           </table>
         </div>
 
-        <div class="sign-line">
-          O Graduado de Serviço${graduadoName ? ` (${esc(graduadoName)})` : ''}: ______________________________________
-        </div>
+        ${(() => {
+          const repShiftKey = key === 'DIURNO' ? 'T1T2' : key;
+          const defaultGrad = getDefaultReportGraduado(repShiftKey, scale);
+          const savedGrad = String(meta.graduado || '').trim();
+          const rawGradName = savedGrad || defaultGrad;
+          const gradOptions = getListedGraduados(scale, analysis, [savedGrad, defaultGrad]);
+          const gradName = gradOptions.find((g) => g.toLowerCase() === rawGradName.toLowerCase()) || rawGradName;
+          const isGradOverridden = Boolean(savedGrad && (!defaultGrad || savedGrad.toLowerCase() !== defaultGrad.toLowerCase()));
+          const disGradAttr = getPermissions().canEditReportsAndChamada ? '' : 'disabled';
+          return `<div class="sign-line">
+            O Graduado de Serviço<span class="rel-grad-print" data-chamada-grad-print="${esc(key)}">${gradName ? ` (${esc(gradName)})` : ''}</span><span class="rel-grad-ctrl no-print"><select class="rel-grad-select" data-chamada-grad="${esc(key)}" ${disGradAttr} title="Alterar Graduado de Serviço desta folha de chamada">${!gradName ? '<option value="" selected>— Selecionar —</option>' : ''}${gradOptions.map((g) => `<option value="${esc(g)}" ${g === gradName ? 'selected' : ''}>${esc(g)}</option>`).join('')}</select><button type="button" class="btn-tiny ${isGradOverridden ? '' : 'hidden'}" data-reset-chamada-grad="${esc(key)}" ${disGradAttr} title="Repor Graduado por defeito (${esc(defaultGrad || 'vazio')})">↺</button></span>: ______________________________________
+          </div>`;
+        })()}
       </div>`;
   }
 
@@ -1367,7 +1377,7 @@
     const scale = getOrCreateCurrentDayScale();
     const [y, m, d] = currentDate.split('-').map(Number);
     const dateStr = `${d} de ${MONTH_NAMES[m - 1]} de ${y}`;
-    const gradDiurno = [scale.chefia.gradT1, scale.chefia.gradT2].filter(Boolean).join(' / ');
+    const gradDiurno = scale.chefia.gradT2 || scale.chefia.gradT1 || '';
 
     const container = document.getElementById('chamadaContainer');
     container.innerHTML = `
@@ -1512,6 +1522,45 @@
       });
     });
 
+    // Alterar Graduado de Serviço no rodapé da Folha de Chamada
+    container.querySelectorAll('select[data-chamada-grad]').forEach((sel) => {
+      sel.addEventListener('change', () => {
+        const k = sel.dataset.chamadaGrad;
+        const repShiftKey = k === 'DIURNO' ? 'T1T2' : k;
+        const defGrad = getDefaultReportGraduado(repShiftKey, scale);
+        const chosen = sel.value.trim();
+        scale.chamada[k].graduado = (chosen && chosen.toLowerCase() !== defGrad.toLowerCase()) ? chosen : '';
+
+        const effective = scale.chamada[k].graduado || defGrad;
+        const opts = Array.from(sel.options).map((o) => o.value);
+        const matched = opts.find((v) => v.toLowerCase() === effective.toLowerCase()) || '';
+        const isOv = Boolean(scale.chamada[k].graduado && (!defGrad || scale.chamada[k].graduado.toLowerCase() !== defGrad.toLowerCase()));
+
+        container.querySelectorAll(`[data-chamada-grad-print="${k}"]`).forEach((sp) => {
+          sp.textContent = matched ? ` (${matched})` : '';
+        });
+        container.querySelectorAll(`[data-reset-chamada-grad="${k}"]`).forEach((btn) => {
+          btn.classList.toggle('hidden', !isOv);
+        });
+
+        scale.manualEdited = true;
+        scale.updatedAt = Date.now();
+        saveLocal(LOCAL_ESCALA_KEY, escalaData);
+      });
+    });
+
+    // Repor Graduado de Serviço por defeito na Folha de Chamada
+    container.querySelectorAll('[data-reset-chamada-grad]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const k = btn.dataset.resetChamadaGrad;
+        scale.chamada[k].graduado = '';
+        scale.manualEdited = true;
+        scale.updatedAt = Date.now();
+        saveLocal(LOCAL_ESCALA_KEY, escalaData);
+        renderChamadaTab();
+      });
+    });
+
     document.getElementById('btnPrintChamadasOnly').onclick = () => triggerPrint('chamada');
     document.getElementById('btnPrintEscalaAndChamadas').onclick = () => triggerPrint('all');
   }
@@ -1629,6 +1678,35 @@
     return { list: [...baseList, ...extraEls], hiddenElSet };
   }
 
+  function getDefaultReportGraduado(shiftKey, scale) {
+    if (!scale || !scale.chefia) return '';
+    if (shiftKey === 'T0') return String(scale.chefia.gradT0 || '').trim();
+    if (shiftKey === 'T3') return String(scale.chefia.gradT3 || '').trim();
+    // T1 e T2: por defeito é o Graduado do T2 (se T2 estiver vazio, usa o T1)
+    return String(scale.chefia.gradT2 || scale.chefia.gradT1 || '').trim();
+  }
+
+  function getListedGraduados(scale, analysis, extraNames) {
+    const map = new Map();
+    const addName = (raw) => {
+      const clean = String(raw || '').trim();
+      if (!clean) return;
+      const key = clean.toLowerCase();
+      if (!map.has(key)) map.set(key, clean);
+    };
+
+    Object.values((analysis && analysis.elementInfoMap) || {})
+      .filter((i) => i && i.mainRole === 'Graduado de Serviço')
+      .sort((a, b) => a.scaleNum - b.scaleNum || String(a.shortName || '').localeCompare(String(b.shortName || ''), 'pt-PT'))
+      .forEach((i) => addName(i.shortName));
+
+    const ch = (scale && scale.chefia) || {};
+    [ch.gradT0, ch.gradT1, ch.gradT2, ch.gradT3].forEach(addName);
+    (extraNames || []).forEach(addName);
+
+    return Array.from(map.values());
+  }
+
   function buildSingleReportHtml(shiftKey, scale, analysis, dateStr, isActiveOnScreen) {
     const meta = REPORT_META[shiftKey];
     const rep = EscalaEngine.ensureReportShape(scale.relatorios[shiftKey], shiftKey);
@@ -1650,11 +1728,15 @@
 
     const extraSwaps = rep.extraSwaps || [];
 
-    const gradName = shiftKey === 'T0'
-      ? scale.chefia.gradT0
-      : (shiftKey === 'T3'
-        ? scale.chefia.gradT3
-        : [scale.chefia.gradT1, scale.chefia.gradT2].filter(Boolean).join(' / '));
+    const defaultGrad = getDefaultReportGraduado(shiftKey, scale);
+    const savedGrad = String(rep.graduado || '').trim();
+    const rawGradName = savedGrad || defaultGrad;
+    const gradOptions = getListedGraduados(scale, analysis, [savedGrad, defaultGrad]);
+    const gradName = gradOptions.find((g) => g.toLowerCase() === rawGradName.toLowerCase()) || rawGradName;
+    const isGradOverridden = Boolean(savedGrad && (!defaultGrad || savedGrad.toLowerCase() !== defaultGrad.toLowerCase()));
+    const disGradAttr = getPermissions().canEditReportsAndChamada ? '' : 'disabled';
+
+    const gradSigHtml = `<div>O Graduado de Serviço<span class="rel-grad-print" data-rep-grad-print="${shiftKey}">${gradName ? ` (${esc(gradName)})` : ''}</span><span class="rel-grad-ctrl no-print"><select class="rel-grad-select" data-rep-grad="${shiftKey}" ${disGradAttr} title="Alterar Graduado de Serviço deste relatório">${!gradName ? '<option value="" selected>— Selecionar —</option>' : ''}${gradOptions.map((g) => `<option value="${esc(g)}" ${g === gradName ? 'selected' : ''}>${esc(g)}</option>`).join('')}</select><button type="button" class="btn-tiny ${isGradOverridden ? '' : 'hidden'}" data-reset-rel-grad="${shiftKey}" ${disGradAttr} title="Repor Graduado por defeito (${esc(defaultGrad || 'vazio')})">↺</button></span><br/>___________________________________</div>`;
 
     const di = analysis.dayInfo;
     const dateLine = `${dateStr} — ${di.weekday}` +
@@ -1983,7 +2065,7 @@
           <div class="rel-footer">
             <p class="rel-place">Estabelecimento Prisional Regional de Caldas da Rainha, ${esc(dateStr)}</p>
             <div class="rel-sigs">
-              <div>O Graduado de Serviço${gradName ? ` (${esc(gradName)})` : ''}<br/>___________________________________</div>
+              ${gradSigHtml}
               <div>O Chefe de Guardas<br/>___________________________________</div>
             </div>
           </div>
@@ -2098,7 +2180,7 @@
           <div class="rel-footer">
             <p class="rel-place">Estabelecimento Prisional Regional de Caldas da Rainha, ${esc(dateStr)}</p>
             <div class="rel-sigs">
-              <div>O Graduado de Serviço${gradName ? ` (${esc(gradName)})` : ''}<br/>___________________________________</div>
+              ${gradSigHtml}
               <div>O Chefe de Guardas<br/>___________________________________</div>
             </div>
           </div>
@@ -2465,6 +2547,48 @@
         scale.manualEdited = true;
         scale.updatedAt = Date.now();
         saveLocal(LOCAL_ESCALA_KEY, escalaData);
+      });
+    });
+
+    // Alterar Graduado de Serviço no rodapé (sincroniza Pág. 1 e Pág. 2)
+    container.querySelectorAll('select[data-rep-grad]').forEach((sel) => {
+      sel.addEventListener('change', () => {
+        const sk = sel.dataset.repGrad;
+        const rep = scale.relatorios[sk];
+        const defGrad = getDefaultReportGraduado(sk, scale);
+        const chosen = sel.value.trim();
+        rep.graduado = (chosen && chosen.toLowerCase() !== defGrad.toLowerCase()) ? chosen : '';
+
+        const effective = rep.graduado || defGrad;
+        const opts = Array.from(sel.options).map((o) => o.value);
+        const matched = opts.find((v) => v.toLowerCase() === effective.toLowerCase()) || '';
+        const isOv = Boolean(rep.graduado && (!defGrad || rep.graduado.toLowerCase() !== defGrad.toLowerCase()));
+
+        container.querySelectorAll(`select[data-rep-grad="${sk}"]`).forEach((peer) => {
+          peer.value = matched;
+        });
+        container.querySelectorAll(`[data-rep-grad-print="${sk}"]`).forEach((sp) => {
+          sp.textContent = matched ? ` (${matched})` : '';
+        });
+        container.querySelectorAll(`[data-reset-rel-grad="${sk}"]`).forEach((btn) => {
+          btn.classList.toggle('hidden', !isOv);
+        });
+
+        scale.manualEdited = true;
+        scale.updatedAt = Date.now();
+        saveLocal(LOCAL_ESCALA_KEY, escalaData);
+      });
+    });
+
+    // Repor Graduado de Serviço por defeito
+    container.querySelectorAll('[data-reset-rel-grad]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const sk = btn.dataset.resetRelGrad;
+        scale.relatorios[sk].graduado = '';
+        scale.manualEdited = true;
+        scale.updatedAt = Date.now();
+        saveLocal(LOCAL_ESCALA_KEY, escalaData);
+        renderRelatoriosTab();
       });
     });
 

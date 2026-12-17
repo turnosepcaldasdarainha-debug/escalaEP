@@ -366,7 +366,10 @@
     const list = EscalaEngine.getEffectiveChamadaList(s, analysis, key);
     const meta = s.chamada[key] || {};
     const swaps = key === 'T0' ? analysis.swapDetails.t0 : (key === 'T3' ? analysis.swapDetails.t3 : analysis.swapDetails.diurno);
-    const grad = key === 'T0' ? s.chefia.gradT0 : (key === 'T3' ? s.chefia.gradT3 : [s.chefia.gradT1, s.chefia.gradT2].filter(Boolean).join(' / '));
+    const defaultGrad = key === 'T0'
+      ? s.chefia.gradT0
+      : (key === 'T3' ? s.chefia.gradT3 : (s.chefia.gradT2 || s.chefia.gradT1 || ''));
+    const grad = String(meta.graduado || '').trim() || defaultGrad;
     const total = list.filter((r) => String(r.label || r.name || '').trim()).length;
 
     const rows = [

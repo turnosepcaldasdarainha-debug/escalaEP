@@ -1,4 +1,4 @@
-/* Escala EP — Motor de Distribuição Automática, Validação e Relatórios (v1.2.11) */
+/* Escala EP — Motor de Distribuição Automática, Validação e Relatórios (v1.2.12) */
 (function (global) {
   'use strict';
 
@@ -48,9 +48,9 @@
 
   function createEmptyChamadaMeta() {
     return {
-      T0: { presencas: '', faltas: '', dispensado: '', obs: '', overrides: {}, extraRows: [] },
-      DIURNO: { presencas: '', faltas: '', dispensado: '', obs: '', overrides: {}, extraRows: [] },
-      T3: { presencas: '', faltas: '', dispensado: '', obs: '', overrides: {}, extraRows: [] }
+      T0: { presencas: '', faltas: '', dispensado: '', graduado: '', obs: '', overrides: {}, extraRows: [] },
+      DIURNO: { presencas: '', faltas: '', dispensado: '', graduado: '', obs: '', overrides: {}, extraRows: [] },
+      T3: { presencas: '', faltas: '', dispensado: '', graduado: '', obs: '', overrides: {}, extraRows: [] }
     };
   }
 
@@ -134,6 +134,7 @@
     const base = {
       faltas: '',
       apresentacoes: '',
+      graduado: '',
       obs: '',
       ocorrencias: '',
       pop: createEmptyPopData(),
@@ -248,6 +249,7 @@
     const base = createEmptyReport(shiftKey);
     if (!rep || typeof rep !== 'object') return base;
     const out = Object.assign({}, base, rep);
+    out.graduado = String(rep.graduado || '');
     out.pop = Object.assign({}, base.pop, rep.pop || {});
     out.pop.entrados = Array.isArray(rep.pop && rep.pop.entrados) && rep.pop.entrados.length
       ? rep.pop.entrados.map((r) => Object.assign({ nome: '', local: '', cela: '' }, r || {}))
@@ -338,6 +340,7 @@
     out.diurno.diligenciasSlots = Object.assign({}, base.diurno.diligenciasSlots, sd.diligenciasSlots || {});
     const ensureChamadaSection = (raw, fallback) => {
       const merged = Object.assign({}, fallback, raw || {});
+      merged.graduado = String((raw && raw.graduado) || '');
       merged.overrides = (raw && raw.overrides && typeof raw.overrides === 'object' && !Array.isArray(raw.overrides))
         ? Object.assign({}, raw.overrides)
         : {};
@@ -1735,7 +1738,10 @@
     const extraRows = Array.isArray(meta.extraRows) ? meta.extraRows : [];
     const elMap = (analysis && analysis.elementInfoMap) || {};
 
-    const result = baseList.map((info) => {
+    const EXCLUDED_CHAMADA_ROLES = new Set(['Chefia', 'Graduado de Serviço']);
+    const result = baseList
+      .filter((info) => !EXCLUDED_CHAMADA_ROLES.has(info.mainRole))
+      .map((info) => {
       const origId = String(info.id);
       const ov = overrides[origId];
       const defaultTurnos = info.codes.join(' + ');

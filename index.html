@@ -43,7 +43,7 @@
     <div class="brand">
       <img src="./LogoEPCR-192.png" alt="EPCR" />
       <div>
-        <h1>Escala EP <span style="display:inline;font-weight:400;">v1.2.6</span></h1>
+        <h1>Escala EP <span style="display:inline;font-weight:400;">v1.2.8</span></h1>
         <span id="syncStatusText">A ligar ao Google Drive...</span>
       </div>
     </div>
@@ -140,6 +140,20 @@
         </div>
         <button class="btn btn-accent" id="btnSaveCfg">Guardar Configuração</button>
       </div>
+
+      <div class="card" style="max-width:600px;margin-top:14px;">
+        <h2>Backup Local no PC e Exportação Excel</h2>
+        <p style="font-size:12px;color:#64748b;" id="backupPathStatus">Nenhuma pasta de backup configurada.</p>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px;">
+          <button type="button" class="btn btn-accent" id="btnSelectBackupDir">📁 Escolher / Mudar Pasta de Backup</button>
+          <button type="button" class="btn btn-green" id="btnRunBackupNow">💾 Fazer Backup Agora (JSON + Excel)</button>
+          <button type="button" class="btn btn-light" id="btnExportExcelOnly">📊 Exportar Excel do Dia</button>
+        </div>
+        <label style="display:flex;align-items:center;gap:6px;margin-top:10px;font-size:12px;">
+          <input type="checkbox" id="chkAutoBackupDaily" />
+          Ativar atualização diária automática (ao guardar no Drive)
+        </label>
+      </div>
     </section>
   </main>
 
@@ -156,8 +170,10 @@
 
   <div id="toast" class="toast hidden"></div>
 
+  <script src="https://cdn.jsdelivr.net/npm/xlsx-js-style@1.2.0/dist/xlsx.bundle.js"></script>
   <script src="./js/turnos-reader.js"></script>
   <script src="./js/escala-engine.js"></script>
+  <script src="./js/backup-excel.js"></script>
   <script src="./js/app.js"></script>
 </body>
 </html>

@@ -1,4 +1,4 @@
-/* Escala EP v1.2.6 — Interface, Login (Turnos EP), 4 Níveis de Acesso, Sincronização Drive, Diligências, Chamadas, Relatórios e PDF */
+/* Escala EP v1.2.8 — Interface, Login (Turnos EP), 4 Níveis de Acesso, Sincronização Drive, Diligências, Chamadas, Relatórios e PDF */
 (function () {
   'use strict';
 
@@ -349,6 +349,17 @@
         saveLocal(LOCAL_ESCALA_KEY, escalaData);
         updateSyncStatus('Guardado no Drive às ' + new Date().toLocaleTimeString('pt-PT'));
         showToast('Escala EP guardada no Google Drive!');
+        const bMeta = window.EscalaBackup ? EscalaBackup.loadMeta() : null;
+        if (bMeta && bMeta.autoDaily && bMeta.lastBackupDate !== currentDate) {
+          const analysis = EscalaEngine.analyzeDayFromTurnos(turnosState, currentDate, escalaData.profiles, escalaData.days);
+          const scale = getOrCreateCurrentDayScale();
+          EscalaBackup.performBackup({ escalaData, turnosState, dateISO: currentDate, scale, analysis, promptIfMissing: false })
+            .then((r) => {
+              if (r.mode === 'folder') showToast(`Backup diário atualizado em "${r.folderName}"!`);
+              refreshBackupStatusUI();
+            })
+            .catch(() => {});
+        }
       } else {
         showToast('Erro ao guardar: ' + ((res && res.error) || 'desconhecido'));
       }
@@ -1578,11 +1589,9 @@
     const pop = rep.pop;
     const pt = computePopTotals(pop);
 
-    const minSwapRows = Math.max(5, swapsList.length);
     let swapRowsHtml = '';
-    for (let i = 0; i < minSwapRows; i++) {
-      const sw = swapsList[i];
-      if (sw) {
+    if (swapsList.length > 0) {
+      swapsList.forEach((sw) => {
         swapRowsHtml += `<tr style="height:22px;">
           <td style="text-align:left;">${esc(sw.ownerName || '—')}</td>
           <td><strong>${esc(sw.ownerLabel)}</strong></td>
@@ -1590,9 +1599,9 @@
           <td><strong>${esc(sw.doerLabel)}</strong></td>
           <td>${esc(sw.shiftCode || '')}</td>
         </tr>`;
-      } else {
-        swapRowsHtml += `<tr style="height:22px;"><td>&nbsp;</td><td></td><td></td><td></td><td></td></tr>`;
-      }
+      });
+    } else {
+      swapRowsHtml = `<tr style="height:22px;"><td colspan="5" style="color:#64748b;">Sem trocas registadas para este turno</td></tr>`;
     }
 
     let specificHtml = '';
@@ -1764,20 +1773,62 @@
             ${shiftKey === 'T1T2' ? `<label><strong>Apresentações:</strong> <input class="rep-stat-inp" data-rep="${shiftKey}" data-path="apresentacoes" value="${esc(rep.apresentacoes)}" /></label>` : ''}
           </div>
 
-          <table class="grid-table compact-table">
-            <tr>
-              <th style="width:10%;">Nº Esc.</th>
-              <th style="width:42%;">Nome</th>
-              <th style="width:16%;">Turno(s)</th>
-              <th style="width:32%;">Rubrica</th>
-            </tr>
-            ${list.length
-              ? list.map((r) => `<tr style="height:26px;"><td><strong>${esc(r.label)}</strong></td><td style="text-align:left;">${esc(r.name)}</td><td>${esc(r.turnosText)}</td><td class="rubrica-cell">&nbsp;</td></tr>`).join('')
-              : '<tr><td colspan="4">Sem elementos</td></tr>'}
-            <tr class="handwrite-row" title="Linha livre para apresentação imprevista">
-              <td>&nbsp;</td><td>&nbsp;</td><td>&nbsp;</td><td class="rubrica-cell">&nbsp;</td>
-            </tr>
-          </table>
+          ${(() => {
+            const getShort = (fullName) =>
+              (window.HorasEPTurnosReader && HorasEPTurnosReader.getFirstAndLastName)
+                ? HorasEPTurnosReader.getFirstAndLastName(fullName)
+                : String(fullName || '').trim();
+
+            if (shiftKey === 'T1T2' && list.length > 0) {
+              const half = Math.ceil(list.length / 2);
+              const leftList = list.slice(0, half);
+              const rightList = list.slice(half);
+              let rowsHtml = '';
+              for (let i = 0; i < half; i++) {
+                const l = leftList[i];
+                const r = rightList[i];
+                rowsHtml += `<tr style="height:22px;">
+                  <td><strong>${esc(l.label)}</strong></td>
+                  <td style="text-align:left;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${esc(getShort(l.name))}</td>
+                  <td>${esc(l.turnosText)}</td>
+                  <td class="rubrica-cell">&nbsp;</td>
+                  ${r ? `
+                  <td><strong>${esc(r.label)}</strong></td>
+                  <td style="text-align:left;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${esc(getShort(r.name))}</td>
+                  <td>${esc(r.turnosText)}</td>
+                  <td class="rubrica-cell">&nbsp;</td>` : `
+                  <td></td><td></td><td></td><td></td>`}
+                </tr>`;
+              }
+              return `
+                <table class="grid-table compact-table" style="font-size:10.5px;">
+                  <tr>
+                    <th style="width:6%;">Nº</th>
+                    <th style="width:21%;">Nome</th>
+                    <th style="width:9%;">Turno</th>
+                    <th style="width:14%;">Rubrica</th>
+                    <th style="width:6%;">Nº</th>
+                    <th style="width:21%;">Nome</th>
+                    <th style="width:9%;">Turno</th>
+                    <th style="width:14%;">Rubrica</th>
+                  </tr>
+                  ${rowsHtml}
+                </table>`;
+            }
+
+            return `
+              <table class="grid-table compact-table">
+                <tr>
+                  <th style="width:10%;">Nº Esc.</th>
+                  <th style="width:42%;">Nome</th>
+                  <th style="width:16%;">Turno(s)</th>
+                  <th style="width:32%;">Rubrica</th>
+                </tr>
+                ${list.length
+                  ? list.map((r) => `<tr style="height:26px;"><td><strong>${esc(r.label)}</strong></td><td style="text-align:left;">${esc(r.name)}</td><td>${esc(r.turnosText)}</td><td class="rubrica-cell">&nbsp;</td></tr>`).join('')
+                  : '<tr><td colspan="4">Sem elementos</td></tr>'}
+              </table>`;
+          })()}
 
           ${specificHtml}
 
@@ -2132,6 +2183,18 @@
     }
   }
 
+  async function refreshBackupStatusUI() {
+    const el = document.getElementById('backupPathStatus');
+    if (!el || !window.EscalaBackup) return;
+    const meta = EscalaBackup.loadMeta();
+    const handle = await EscalaBackup.getDirHandle();
+    el.textContent = handle
+      ? `Pasta guardada: "${handle.name}" | Último backup: ${meta.lastBackupDate || '—'}`
+      : 'Nenhuma pasta de backup configurada (na primeira vez será pedida a pasta).';
+    const chk = document.getElementById('chkAutoBackupDaily');
+    if (chk) chk.checked = Boolean(meta.autoDaily);
+  }
+
   function init() {
     const loginForm = document.getElementById('loginForm');
     if (loginForm) loginForm.addEventListener('submit', handleLoginSubmit);
@@ -2229,6 +2292,57 @@
       saveCfg();
       showToast('Configuração guardada!');
     };
+
+    const btnSelDir = document.getElementById('btnSelectBackupDir');
+    if (btnSelDir) {
+      btnSelDir.onclick = async () => {
+        try {
+          const h = await EscalaBackup.pickBackupDirectory();
+          showToast(`Pasta de backup guardada: ${h.name}`);
+          refreshBackupStatusUI();
+        } catch (e) {
+          if (e.name !== 'AbortError') showToast(e.message || 'Não foi possível selecionar a pasta.');
+        }
+      };
+    }
+
+    const btnBackupNow = document.getElementById('btnRunBackupNow');
+    if (btnBackupNow) {
+      btnBackupNow.onclick = async () => {
+        try {
+          const analysis = EscalaEngine.analyzeDayFromTurnos(turnosState, currentDate, escalaData.profiles, escalaData.days);
+          const scale = getOrCreateCurrentDayScale();
+          const res = await EscalaBackup.performBackup({ escalaData, turnosState, dateISO: currentDate, scale, analysis, promptIfMissing: true });
+          showToast(res.mode === 'folder'
+            ? `Backup + Excel guardados em "${res.folderName}"!`
+            : 'Backup + Excel transferidos (Downloads).');
+          refreshBackupStatusUI();
+        } catch (e) {
+          showToast('Erro no backup: ' + (e.message || e));
+        }
+      };
+    }
+
+    const btnXlsOnly = document.getElementById('btnExportExcelOnly');
+    if (btnXlsOnly) {
+      btnXlsOnly.onclick = () => {
+        const analysis = EscalaEngine.analyzeDayFromTurnos(turnosState, currentDate, escalaData.profiles, escalaData.days);
+        const scale = getOrCreateCurrentDayScale();
+        EscalaBackup.exportExcelOnly(currentDate, scale, analysis);
+        showToast(`Excel EscalaEP_${currentDate}.xlsx gerado!`);
+      };
+    }
+
+    const chkAuto = document.getElementById('chkAutoBackupDaily');
+    if (chkAuto) {
+      chkAuto.onchange = () => {
+        const meta = EscalaBackup.loadMeta();
+        meta.autoDaily = chkAuto.checked;
+        EscalaBackup.saveMeta(meta);
+      };
+    }
+
+    refreshBackupStatusUI();
 
     if ('serviceWorker' in navigator) {
       navigator.serviceWorker.register('./sw.js').catch(() => {});

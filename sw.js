@@ -1,5 +1,14 @@
-const CACHE_NAME = 'escala-ep-v1-2-6';
-const ASSETS = ['./', './index.html', './css/app.css', './js/turnos-reader.js', './js/escala-engine.js', './js/app.js', './LogoEPCR-192.png'];
+const CACHE_NAME = 'escala-ep-v1-2-8';
+const ASSETS = [
+  './',
+  './index.html',
+  './css/app.css',
+  './js/turnos-reader.js',
+  './js/escala-engine.js',
+  './js/backup-excel.js',
+  './js/app.js',
+  './LogoEPCR-192.png'
+];
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(CACHE_NAME).then((c) => c.addAll(ASSETS)).then(() => self.skipWaiting()));
 });

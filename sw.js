@@ -1,4 +1,4 @@
-const CACHE_NAME = 'escala-ep-v1-0-0';
+const CACHE_NAME = 'escala-ep-v1-1-0';
 const ASSETS = ['./', './index.html', './css/app.css', './js/turnos-reader.js', './js/escala-engine.js', './js/app.js', './LogoEPCR-192.png'];
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(CACHE_NAME).then((c) => c.addAll(ASSETS)).then(() => self.skipWaiting()));

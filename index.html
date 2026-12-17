@@ -13,7 +13,7 @@
     <div class="brand">
       <img src="./LogoEPCR-192.png" alt="EPCR" />
       <div>
-        <h1>Escala EP <span style="display:inline;font-weight:400;">v1.0.0</span></h1>
+        <h1>Escala EP <span style="display:inline;font-weight:400;">v1.2.0</span></h1>
         <span id="syncStatusText">A ligar ao Google Drive...</span>
       </div>
     </div>
@@ -22,6 +22,7 @@
       <div class="date-nav">
         <button class="btn" id="btnPrevDay" title="Dia Anterior">◀</button>
         <input type="date" id="datePicker" />
+        <span id="navDayBadge" class="day-badge weekday">—</span>
         <button class="btn" id="btnNextDay" title="Dia Seguinte">▶</button>
         <button class="btn" id="btnToday">Hoje</button>
       </div>
@@ -36,6 +37,7 @@
     <button class="tab-btn active" data-tab="escala">📋 Escala Diária</button>
     <button class="tab-btn" data-tab="perfis">👤 Perfis e Restrições</button>
     <button class="tab-btn" data-tab="chamada">📝 Folhas de Chamada</button>
+    <button class="tab-btn" data-tab="relatorios">📑 Relatórios dos Graduados</button>
     <button class="tab-btn" data-tab="config">⚙️ Configuração Drive</button>
   </nav>
 
@@ -58,7 +60,7 @@
         <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:10px;">
           <div>
             <h2 style="margin:0;">Perfis de Funções e Restrições de Postos</h2>
-            <p style="margin:2px 0 0;color:#64748b;font-size:12px;">Defina a função principal (não exclusiva) e os postos que cada elemento não pode fazer.</p>
+            <p style="margin:2px 0 0;color:#64748b;font-size:12px;">Defina a função principal (não exclusiva) e os postos que cada elemento não pode fazer. Chefia, Escalador e Graduado de Serviço não são colocados automaticamente em postos, mas ficam sempre disponíveis no seletor manual.</p>
           </div>
           <button class="btn btn-green" id="btnSaveProfiles">💾 Guardar Perfis no Drive</button>
         </div>
@@ -83,11 +85,16 @@
       <div id="chamadaContainer"></div>
     </section>
 
-    <!-- TAB 4: CONFIGURAÇÃO -->
+    <!-- TAB 4: RELATÓRIOS DOS GRADUADOS -->
+    <section id="tabRelatorios" class="hidden">
+      <div id="relatoriosContainer"></div>
+    </section>
+
+    <!-- TAB 5: CONFIGURAÇÃO -->
     <section id="tabConfig" class="hidden">
       <div class="card" style="max-width:600px;">
         <h2>Ligação ao Google Apps Script (Drive)</h2>
-        <p style="font-size:12px;color:#64748b;">Usa o mesmo script da Turnos EP (atualizado com o novo <code>codigo_gs.txt</code>).</p>
+        <p style="font-size:12px;color:#64748b;">Usa o mesmo script da Turnos EP (atualizado com o <code>codigo_gs.txt</code>).</p>
         <div style="margin-bottom:10px;">
           <label style="display:block;font-weight:600;margin-bottom:4px;">URL do Web App (exec)</label>
           <input id="cfgUrlInput" type="text" style="width:100%;padding:8px;border:1px solid #cbd5e1;border-radius:6px;" />

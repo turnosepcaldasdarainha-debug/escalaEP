@@ -1,4 +1,4 @@
-/* Escala EP v1.1.0 — Interface, Sincronização Drive, Rendições, Chamadas e PDF */
+/* Escala EP v1.2.0 — Interface, Sincronização Drive, Diligências, Chamadas, Relatórios e PDF */
 (function () {
   'use strict';
 
@@ -43,6 +43,7 @@
   let escalaData = loadLocal(LOCAL_ESCALA_KEY) || { profiles: {}, days: {}, _updatedAt: 0 };
   let currentDate = HorasEPTurnosReader.formatDateISO(new Date());
   let currentTab = 'escala';
+  let currentReportShift = 'T0';
 
   function loadCfg() {
     try {
@@ -84,6 +85,23 @@
   function updateSyncStatus(txt) {
     const el = document.getElementById('syncStatusText');
     if (el) el.textContent = txt;
+  }
+
+  function updateNavDayBadge() {
+    const badge = document.getElementById('navDayBadge');
+    if (!badge) return;
+    const di = EscalaEngine.getDayTypeInfo(currentDate);
+    badge.className = 'day-badge ' + di.kind;
+    if (di.isHoliday) {
+      badge.textContent = `${di.weekdayShort} · Feriado`;
+      badge.title = `${di.weekday} — Feriado: ${di.holidayName}`;
+    } else if (di.isWeekend) {
+      badge.textContent = di.weekdayShort;
+      badge.title = `${di.weekday} (Fim de Semana)`;
+    } else {
+      badge.textContent = di.weekdayShort;
+      badge.title = di.weekday;
+    }
   }
 
   async function postGAS(payload) {
@@ -190,7 +208,12 @@
   function renderSummaryCells(arr, count) {
     const cells = [];
     for (let i = 0; i < count; i++) {
-      cells.push(`<td>${arr[i] ? esc(arr[i].label) : ''}</td>`);
+      if (i < count - 1) {
+        cells.push(`<td>${arr[i] ? esc(arr[i].label) : ''}</td>`);
+      } else {
+        const rest = arr.slice(i).map((x) => esc(x.label)).join('/');
+        cells.push(`<td>${rest}</td>`);
+      }
     }
     return cells.join('');
   }
@@ -202,20 +225,37 @@
       .join(', ');
   }
 
+  function formatDateBoxHtml(dateISO, dayInfo, includeVisto) {
+    const [y, m, d] = dateISO.split('-').map(Number);
+    const baseDate = `${d} / ${MONTH_NAMES[m - 1]} / ${y}`;
+    const tags = [];
+    if (dayInfo.isWeekend) tags.push('<span class="date-tag weekend-tag">Fim de Semana</span>');
+    if (dayInfo.isHoliday) tags.push(`<span class="date-tag holiday-tag">Feriado: ${esc(dayInfo.holidayName)}</span>`);
+    return `
+      <div class="sheet-date-box ${dayInfo.kind}">
+        <div class="date-weekday">${esc(dayInfo.weekday.toUpperCase())}</div>
+        <div class="date-main">${esc(baseDate)}</div>
+        ${tags.length ? `<div class="date-tags">${tags.join(' ')}</div>` : ''}
+        ${includeVisto ? '<div style="font-size:11px;font-weight:400;margin-top:4px;">Visto, _____________________</div>' : ''}
+      </div>`;
+  }
+
+  // ==================== TAB 1: ESCALA DIÁRIA ====================
   function renderEscalaTab() {
     const analysis = EscalaEngine.analyzeDayFromTurnos(turnosState, currentDate, escalaData.profiles);
     const scale = getOrCreateCurrentDayScale();
     const validation = EscalaEngine.validateDayScale(scale, analysis);
     const rp = validation.restrictedPaths;
 
-    // 1. Sidebar
     const sidebarEl = document.getElementById('sidebarShifts');
     const renderGroup = (title, hdrClass, list, assignedSet) => {
       const chips = list.length
         ? list.map((info) => {
             const isAlloc = assignedSet.has(info.label) || assignedSet.has(info.shortName);
+            const isExempt = EscalaEngine.isNonPostRole(info.mainRole);
+            const chipCls = isAlloc ? 'allocated' : (isExempt ? 'exempt' : 'unallocated');
             const roleBadge = info.mainRole !== 'Guarda (Geral)' ? `<span class="role-tag">${esc(info.mainRole)}</span>` : '';
-            return `<span class="el-chip ${isAlloc ? 'allocated' : 'unallocated'}" title="${esc(info.el.name)}">
+            return `<span class="el-chip ${chipCls}" title="${esc(info.el.name)}${isExempt && !isAlloc ? ' (não ocupa posto por defeito)' : ''}">
               <strong>${esc(info.label)}</strong> ${esc(info.shortName)} ${roleBadge}
             </span>`;
           }).join('')
@@ -233,7 +273,6 @@
       renderGroup('Diurno (Horário Rígido)', 'hdr-diurno', analysis.byShift.DIURNO, validation.assigned.DIURNO) +
       renderGroup('T3 (16:00 - 00:00)', 'hdr-t3', analysis.byShift.T3, validation.assigned.T3);
 
-    // 2. Avisos
     const warnBox = document.getElementById('warningsBox');
     if (validation.warnings.length > 0) {
       warnBox.classList.remove('hidden');
@@ -243,12 +282,6 @@
       warnBox.classList.add('hidden');
     }
 
-    // 3. Folha oficial
-    const [y, m, d] = currentDate.split('-').map(Number);
-    const dateLabel = `${d} / ${MONTH_NAMES[m - 1]} / ${y}` +
-      (analysis.isWeekend ? ' (Fim de Semana)' : '') +
-      (analysis.holidayName ? ` — ${analysis.holidayName}` : '');
-
     const sm = analysis.shiftSummary;
     const sheetEl = document.getElementById('sheetDoc');
     sheetEl.innerHTML = `
@@ -257,10 +290,7 @@
           <h2>Estabelecimento Prisional de Caldas da Rainha</h2>
           <p>Serviço de Vigilância e Segurança — Escala de Serviço</p>
         </div>
-        <div class="sheet-date-box">
-          <div>DATA: ${esc(dateLabel)}</div>
-          <div style="font-size:11px;font-weight:400;margin-top:4px;">Visto, _____________________</div>
-        </div>
+        ${formatDateBoxHtml(currentDate, analysis.dayInfo, true)}
       </div>
 
       <div class="section-bar">Chefia e Graduados de Serviço</div>
@@ -416,21 +446,18 @@
 
       <table class="grid-table">
         <tr>
-          <th colspan="5">Brigadas</th>
+          <th colspan="2">Brigadas</th>
           <th colspan="4">Visitas — Acesso</th>
           <th colspan="4">Visitas — Parlatório</th>
           <th colspan="2">Sacos</th>
         </tr>
         <tr>
-          <th>SANT</th><th>CAM</th><th>CHO</th><th>MAN</th><th>POLIS</th>
+          <th>MAN</th><th>POLIS</th>
           <th>M 1ªH</th><th>M 2ªH</th><th>T 1ªH</th><th>T 2ªH</th>
           <th>M 1ªH</th><th>M 2ªH</th><th>T 1ªH</th><th>T 2ªH</th>
           <th>Manhã</th><th>Tarde</th>
         </tr>
         <tr>
-          ${renderSlot(scale, 'diurno.brigadas.sant', 'DIURNO', '', 'Brigada SANT', rp)}
-          ${renderSlot(scale, 'diurno.brigadas.cam', 'DIURNO', '', 'Brigada CAM', rp)}
-          ${renderSlot(scale, 'diurno.brigadas.cho', 'DIURNO', '', 'Brigada CHO', rp)}
           ${renderSlot(scale, 'diurno.brigadas.man', 'DIURNO', '', 'Brigada MAN', rp)}
           ${renderSlot(scale, 'diurno.brigadas.polis', 'DIURNO', '', 'Brigada POLIS', rp)}
           ${renderSlot(scale, 'diurno.visitas.acesso_m1', 'DIURNO', 'Visitas', 'Visitas Acesso M 1ªH', rp)}
@@ -476,14 +503,27 @@
         </table>
 
         <div class="dilig-box">
-          <label for="diligenciasInput">Diligências:</label>
-          <textarea id="diligenciasInput" class="obs-textarea mini-textarea" placeholder="Indique diligências do dia...">${esc(scale.diurno.diligencias || '')}</textarea>
-          <label for="outrosServicosInput" style="margin-top:6px;">Outros Serviços:</label>
+          <table class="grid-table compact-table dilig-slots-table">
+            <tr>
+              <th colspan="6">Diligências (6 lugares)</th>
+            </tr>
+            <tr>
+              ${renderSlot(scale, 'diurno.diligenciasSlots.d1', 'DIURNO', '', 'Diligência 1', rp)}
+              ${renderSlot(scale, 'diurno.diligenciasSlots.d2', 'DIURNO', '', 'Diligência 2', rp)}
+              ${renderSlot(scale, 'diurno.diligenciasSlots.d3', 'DIURNO', '', 'Diligência 3', rp)}
+              ${renderSlot(scale, 'diurno.diligenciasSlots.d4', 'DIURNO', '', 'Diligência 4', rp)}
+              ${renderSlot(scale, 'diurno.diligenciasSlots.d5', 'DIURNO', '', 'Diligência 5', rp)}
+              ${renderSlot(scale, 'diurno.diligenciasSlots.d6', 'DIURNO', '', 'Diligência 6', rp)}
+            </tr>
+          </table>
+          <label for="diligenciasInput">Notas de Diligências:</label>
+          <textarea id="diligenciasInput" class="obs-textarea mini-textarea" placeholder="Notas sobre diligências do dia...">${esc(scale.diurno.diligencias || '')}</textarea>
+          <label for="outrosServicosInput" style="margin-top:4px;">Outros Serviços:</label>
           <textarea id="outrosServicosInput" class="obs-textarea mini-textarea" placeholder="Outros serviços atribuídos...">${esc(scale.diurno.outrosServicos || '')}</textarea>
         </div>
       </div>
 
-      <div class="section-bar">Elementos de Serviço ao T3 (16:00 - 00:00) — Zona Prisional após as 19:00</div>
+      <div class="section-bar">Elementos de Serviço ao T3 (16:00 - 00:00)</div>
       <table class="grid-table">
         <tr>
           <th colspan="2">Zona Prisional — 1.º Piso</th>
@@ -582,22 +622,32 @@
       <button class="btn btn-light" id="btnSlotClear">Limpar</button>
     </div>`;
 
+    const renderItem = (info) => {
+      const restr = postGroup && info.restricted.includes(postGroup);
+      const valToSet = useShortName ? info.shortName : info.label;
+      return `<div class="pick-item ${restr ? 'restricted' : ''}" data-val="${esc(valToSet)}">
+        <div>
+          <strong>${esc(info.label)}</strong> — ${esc(info.shortName)}
+          <span class="role-tag">${esc(info.mainRole)}</span>
+        </div>
+        <div style="font-size:11px;color:${restr ? '#b91c1c' : '#059669'};font-weight:700;">
+          ${restr ? '⚠️ Restrição' : 'Disponível'}
+        </div>
+      </div>`;
+    };
+
     if (pool.length === 0) {
       html += `<p style="color:#64748b;font-size:13px;">Sem elementos de serviço neste turno (${esc(shiftKey)}).</p>`;
+    } else if (useShortName) {
+      html += pool.map(renderItem).join('');
     } else {
-      html += pool.map((info) => {
-        const restr = postGroup && info.restricted.includes(postGroup);
-        const valToSet = useShortName ? info.shortName : info.label;
-        return `<div class="pick-item ${restr ? 'restricted' : ''}" data-val="${esc(valToSet)}">
-          <div>
-            <strong>${esc(info.label)}</strong> — ${esc(info.shortName)}
-            <span class="role-tag">${esc(info.mainRole)}</span>
-          </div>
-          <div style="font-size:11px;color:${restr ? '#b91c1c' : '#059669'};font-weight:700;">
-            ${restr ? '⚠️ Restrição' : 'Disponível'}
-          </div>
-        </div>`;
-      }).join('');
+      const regular = pool.filter((i) => !EscalaEngine.isNonPostRole(i.mainRole));
+      const nonPost = pool.filter((i) => EscalaEngine.isNonPostRole(i.mainRole));
+      html += regular.map(renderItem).join('');
+      if (nonPost.length > 0) {
+        html += `<div class="modal-divider">Chefia / Escalador / Graduado (disponíveis se necessário)</div>`;
+        html += nonPost.map(renderItem).join('');
+      }
     }
 
     body.innerHTML = html;
@@ -626,6 +676,7 @@
     document.getElementById('slotModal').classList.add('hidden');
   }
 
+  // ==================== TAB 2: PERFIS E RESTRIÇÕES ====================
   function renderProfilesTab() {
     const tbody = document.getElementById('profilesTbody');
     const elements = Array.isArray(turnosState && turnosState.elements) ? [...turnosState.elements] : [];
@@ -681,7 +732,8 @@
     });
   }
 
-  function buildChamadaCard(key, title, list, swapsList, graduadoName, scale, dateStr) {
+  // ==================== TAB 3: FOLHAS DE CHAMADA ====================
+  function buildChamadaCard(key, title, list, swapsList, graduadoName, scale, dateStr, dayInfo) {
     const meta = scale.chamada[key] || { presencas: '', faltas: '', dispensado: '', obs: '' };
     const swapRows = swapsList.length
       ? swapsList.map((sw) => `
@@ -694,24 +746,32 @@
         </tr>`).join('')
       : '<tr><td colspan="5" style="color:#64748b;">Sem trocas registadas para este turno</td></tr>';
 
+    const dayExtra = dayInfo.isHoliday
+      ? ` — ${dayInfo.weekday} (Feriado: ${dayInfo.holidayName})`
+      : (dayInfo.isWeekend ? ` — ${dayInfo.weekday} (Fim de Semana)` : ` — ${dayInfo.weekday}`);
+
     return `
       <div class="card chamada-sheet">
-        <div class="chamada-hdr">
+        <div class="chamada-hdr ${dayInfo.kind}">
           <h3>ESTABELECIMENTO PRISIONAL REGIONAL DE CALDAS DA RAINHA</h3>
           <p class="chamada-sub">${esc(title)}</p>
-          <p class="chamada-date"><strong>Chamada:</strong> ${esc(dateStr)}</p>
+          <p class="chamada-date"><strong>Chamada:</strong> ${esc(dateStr)}${esc(dayExtra)}</p>
         </div>
 
         <table class="grid-table">
           <tr>
-            <th style="width:10%;">Nr. Esc.</th>
-            <th style="width:40%;">Nome</th>
-            <th style="width:16%;">Turnos</th>
-            <th style="width:34%;">Assinatura</th>
+            <th style="width:14%;">Nr. Esc.</th>
+            <th style="width:62%;">Nome</th>
+            <th style="width:24%;">Turnos</th>
           </tr>
           ${list.length
-            ? list.map((i) => `<tr style="height:28px;"><td><strong>${esc(i.label)}</strong></td><td style="text-align:left;">${esc(i.el.name)}</td><td>${esc(i.codes.join(' + '))}</td><td></td></tr>`).join('')
-            : '<tr><td colspan="4">Sem elementos</td></tr>'}
+            ? list.map((i) => `<tr style="height:28px;"><td><strong>${esc(i.label)}</strong></td><td style="text-align:left;">${esc(i.el.name)}</td><td>${esc(i.codes.join(' + '))}</td></tr>`).join('')
+            : '<tr><td colspan="3">Sem elementos</td></tr>'}
+          <tr class="handwrite-row" title="Linha livre para apresentação imprevista (preencher à mão)">
+            <td>&nbsp;</td>
+            <td>&nbsp;</td>
+            <td>&nbsp;</td>
+          </tr>
         </table>
 
         <div class="chamada-obs-box">
@@ -773,9 +833,9 @@
         <button class="btn btn-light" id="btnPrintEscalaAndChamadas">🖨️ Imprimir Escala + Chamadas</button>
       </div>
       <div class="chamada-sheets-wrap">
-        ${buildChamadaCard('T0', 'Serviço de Vigilância 1.º Turno — T0 (00:00 - 08:00)', analysis.byShift.T0, analysis.swapDetails.t0, scale.chefia.gradT0, scale, dateStr)}
-        ${buildChamadaCard('DIURNO', 'Serviço de Vigilância T1, T2 e Horário Rígido (08:00 - 16:00 e 08:00 - 19:00)', analysis.diurnoAll, analysis.swapDetails.diurno, gradDiurno, scale, dateStr)}
-        ${buildChamadaCard('T3', 'Serviço de Vigilância 4.º Turno — T3 (16:00 - 00:00)', analysis.byShift.T3, analysis.swapDetails.t3, scale.chefia.gradT3, scale, dateStr)}
+        ${buildChamadaCard('T0', 'Serviço de Vigilância T0 (00:00 - 08:00)', analysis.byShift.T0, analysis.swapDetails.t0, scale.chefia.gradT0, scale, dateStr, analysis.dayInfo)}
+        ${buildChamadaCard('DIURNO', 'Serviço de Vigilância T1, T2 e Horário Rígido (08:00 - 16:00 e 08:00 - 19:00)', analysis.diurnoAll, analysis.swapDetails.diurno, gradDiurno, scale, dateStr, analysis.dayInfo)}
+        ${buildChamadaCard('T3', 'Serviço de Vigilância T3 (16:00 - 00:00)', analysis.byShift.T3, analysis.swapDetails.t3, scale.chefia.gradT3, scale, dateStr, analysis.dayInfo)}
       </div>
     `;
 
@@ -801,12 +861,598 @@
     document.getElementById('btnPrintEscalaAndChamadas').onclick = () => triggerPrint('all');
   }
 
+  // ==================== TAB 4: RELATÓRIOS DOS GRADUADOS ====================
+  const REPORT_META = {
+    T0: {
+      btnLabel: 'T0 (00:00 - 08:00)',
+      subtitle: 'T0 — 00:00 às 08:00',
+      elementsTitle: 'Elementos de Vigilância do T0 (00:00 - 08:00)'
+    },
+    T1T2: {
+      btnLabel: 'T1 e T2 (08:00 - 16:00 / 08:00 - 19:00)',
+      subtitle: 'T1 e T2 — 08:00 às 16:00 / 08:00 às 19:00',
+      elementsTitle: 'Elementos de Vigilância dos Turnos T1, T2 e Horário Rígido'
+    },
+    T3: {
+      btnLabel: 'T3 (16:00 - 00:00)',
+      subtitle: 'T3 — 16:00 às 00:00',
+      elementsTitle: 'Elementos de Vigilância do T3 (16:00 - 00:00)'
+    }
+  };
+
+  function toNum(v) {
+    const n = parseInt(String(v == null ? '' : v).trim(), 10);
+    return Number.isFinite(n) ? n : 0;
+  }
+
+  function computePopTotals(pop) {
+    const totalPlus = (pop.entrados || []).filter((r) => String(r.nome || '').trim()).length;
+    const totalMinus = (pop.saidos || []).filter((r) => String(r.nome || '').trim()).length;
+    const transporte = toNum(pop.transporte);
+    const aposMov = transporte + totalPlus - totalMinus;
+    const existente =
+      toNum(pop.piso1) +
+      toNum(pop.piso2) +
+      toNum(pop.camarata) +
+      toNum(pop.celasAdmissao) +
+      toNum(pop.celaDisciplinar) +
+      toNum(pop.casaSaida) +
+      toNum(pop.casaRegimeAberto);
+    const diff = existente - aposMov;
+    const totalGeral =
+      existente +
+      toNum(pop.noutrosEp) +
+      toNum(pop.saidasPrecarias) +
+      toNum(pop.hospitalizados) +
+      toNum(pop.evadidos);
+    return { totalPlus, totalMinus, aposMov, existente, diff, totalGeral };
+  }
+
+  function buildSingleReportHtml(shiftKey, scale, analysis, dateStr, isActiveOnScreen) {
+    const meta = REPORT_META[shiftKey];
+    const rep = EscalaEngine.ensureReportShape(scale.relatorios[shiftKey], shiftKey);
+    scale.relatorios[shiftKey] = rep;
+
+    const list = shiftKey === 'T0'
+      ? analysis.byShift.T0
+      : (shiftKey === 'T3' ? analysis.byShift.T3 : analysis.diurnoAll);
+    const swapsList = shiftKey === 'T0'
+      ? analysis.swapDetails.t0
+      : (shiftKey === 'T3' ? analysis.swapDetails.t3 : analysis.swapDetails.diurno);
+    const gradName = shiftKey === 'T0'
+      ? scale.chefia.gradT0
+      : (shiftKey === 'T3'
+        ? scale.chefia.gradT3
+        : [scale.chefia.gradT1, scale.chefia.gradT2].filter(Boolean).join(' / '));
+
+    const di = analysis.dayInfo;
+    const dateLine = `${dateStr} — ${di.weekday}` +
+      (di.isHoliday ? ` (Feriado: ${di.holidayName})` : (di.isWeekend ? ' (Fim de Semana)' : ''));
+
+    const pop = rep.pop;
+    const pt = computePopTotals(pop);
+
+    // Swap rows (sempre com pelo menos 5 linhas para manuscrito se necessário)
+    const minSwapRows = Math.max(5, swapsList.length);
+    let swapRowsHtml = '';
+    for (let i = 0; i < minSwapRows; i++) {
+      const sw = swapsList[i];
+      if (sw) {
+        swapRowsHtml += `<tr style="height:22px;">
+          <td style="text-align:left;">${esc(sw.ownerName || '—')}</td>
+          <td><strong>${esc(sw.ownerLabel)}</strong></td>
+          <td style="text-align:left;">${esc(sw.doerName || '—')}</td>
+          <td><strong>${esc(sw.doerLabel)}</strong></td>
+          <td>${esc(sw.shiftCode || '')}</td>
+        </tr>`;
+      } else {
+        swapRowsHtml += `<tr style="height:22px;"><td>&nbsp;</td><td></td><td></td><td></td><td></td></tr>`;
+      }
+    }
+
+    // Bloco específico por turno (Página 1)
+    let specificHtml = '';
+    if (shiftKey === 'T1T2') {
+      const ce = rep.casasExternas;
+      specificHtml = `
+        <div class="section-bar">Verificação / Batimento de Grades das Celas</div>
+        <table class="grid-table compact-table">
+          <tr>
+            <th style="width:28%;">Elemento de Vigilância</th>
+            <th style="width:9%;">N.º</th>
+            <th style="width:20%;">Graduado</th>
+            <th style="width:28%;">Rubrica</th>
+            <th style="width:15%;">Hora</th>
+          </tr>
+          ${rep.grades.map((g, idx) => `
+            <tr style="height:26px;">
+              <td><input class="rep-inp" data-rep="${shiftKey}" data-path="grades.${idx}.elem" value="${esc(g.elem)}" /></td>
+              <td><input class="rep-inp center" data-rep="${shiftKey}" data-path="grades.${idx}.num" value="${esc(g.num)}" /></td>
+              <td><input class="rep-inp center" data-rep="${shiftKey}" data-path="grades.${idx}.graduado" value="${esc(g.graduado)}" /></td>
+              <td class="rubrica-cell">&nbsp;</td>
+              <td><input class="rep-inp center" data-rep="${shiftKey}" data-path="grades.${idx}.hora" placeholder="hh:mm" value="${esc(g.hora)}" /></td>
+            </tr>`).join('')}
+        </table>
+
+        <div class="section-bar">Verificação Prévia do Pátio de Recreio da Zona Prisional</div>
+        <table class="grid-table compact-table">
+          <tr>
+            <th style="width:26%;">Elemento de Vigilância</th>
+            <th style="width:9%;">N.º</th>
+            <th style="width:26%;">Rubrica</th>
+            <th style="width:13%;">1.ª Hora</th>
+            <th style="width:13%;">2.ª Hora</th>
+            <th style="width:13%;">3.ª Hora</th>
+          </tr>
+          ${rep.patio.map((p, idx) => `
+            <tr style="height:26px;">
+              <td><input class="rep-inp" data-rep="${shiftKey}" data-path="patio.${idx}.elem" value="${esc(p.elem)}" /></td>
+              <td><input class="rep-inp center" data-rep="${shiftKey}" data-path="patio.${idx}.num" value="${esc(p.num)}" /></td>
+              <td class="rubrica-cell">&nbsp;</td>
+              <td><input class="rep-inp center" data-rep="${shiftKey}" data-path="patio.${idx}.h1" value="${esc(p.h1)}" /></td>
+              <td><input class="rep-inp center" data-rep="${shiftKey}" data-path="patio.${idx}.h2" value="${esc(p.h2)}" /></td>
+              <td><input class="rep-inp center" data-rep="${shiftKey}" data-path="patio.${idx}.h3" value="${esc(p.h3)}" /></td>
+            </tr>`).join('')}
+        </table>
+
+        <div class="section-bar">Verificação / Conto de Reclusos nas Casas Externas</div>
+        <table class="grid-table compact-table">
+          <tr>
+            <th style="width:24%;">Casas</th>
+            <th style="width:14%;">12h30</th>
+            <th style="width:24%;">Rubrica</th>
+            <th style="width:14%;">18h30</th>
+            <th style="width:24%;">Rubrica</th>
+          </tr>
+          <tr style="height:26px;">
+            <th>Casa de Saída</th>
+            <td><input class="rep-inp center" data-rep="${shiftKey}" data-path="casasExternas.saida.h1230" value="${esc(ce.saida.h1230)}" /></td>
+            <td class="rubrica-cell">&nbsp;</td>
+            <td><input class="rep-inp center" data-rep="${shiftKey}" data-path="casasExternas.saida.h1830" value="${esc(ce.saida.h1830)}" /></td>
+            <td class="rubrica-cell">&nbsp;</td>
+          </tr>
+          <tr style="height:26px;">
+            <th>Regime Aberto</th>
+            <td><input class="rep-inp center" data-rep="${shiftKey}" data-path="casasExternas.aberto.h1230" value="${esc(ce.aberto.h1230)}" /></td>
+            <td class="rubrica-cell">&nbsp;</td>
+            <td><input class="rep-inp center" data-rep="${shiftKey}" data-path="casasExternas.aberto.h1830" value="${esc(ce.aberto.h1830)}" /></td>
+            <td class="rubrica-cell">&nbsp;</td>
+          </tr>
+        </table>`;
+    } else {
+      const ce = rep.casasExternas;
+      const renderContoRow = (label, keyName) => {
+        const arr = ce[keyName];
+        return `<tr style="height:26px;">
+          <th>${label}</th>
+          ${[0, 1, 2].map((i) => `
+            <td><input class="rep-inp center" data-rep="${shiftKey}" data-path="casasExternas.${keyName}.${i}.cont" value="${esc(arr[i].cont)}" /></td>
+            <td><input class="rep-inp center" data-rep="${shiftKey}" data-path="casasExternas.${keyName}.${i}.hora" value="${esc(arr[i].hora)}" /></td>
+            <td class="rubrica-cell">&nbsp;</td>
+          `).join('')}
+        </tr>`;
+      };
+
+      specificHtml = `
+        <div class="section-bar">Verificação / Conto Nocturno dos Reclusos Alojados nas Casas Externas</div>
+        <table class="grid-table compact-table">
+          <tr>
+            <th style="width:16%;">Casas</th>
+            <th>Cont.</th><th>Hora</th><th style="width:11%;">Rubrica</th>
+            <th>Cont.</th><th>Hora</th><th style="width:11%;">Rubrica</th>
+            <th>Cont.</th><th>Hora</th><th style="width:11%;">Rubrica</th>
+          </tr>
+          ${renderContoRow('Casa Saída', 'saida')}
+          ${renderContoRow('R. Aberto', 'aberto')}
+        </table>
+
+        <div class="section-bar">Rotações dos Postos de Serviço</div>
+        <table class="grid-table compact-table">
+          <tr>
+            <th>Hora</th><th>Posto</th><th>Nº</th>
+            <th>Hora</th><th>Posto</th><th>Nº</th>
+            <th>Hora</th><th>Posto</th><th>Nº</th>
+            <th>Hora</th><th>Posto</th><th>Nº</th>
+          </tr>
+          ${rep.rotacoes.map((row, idx) => `
+            <tr style="height:23px;">
+              ${['c0', 'c1', 'c2', 'c3'].map((ck) => `
+                <td style="width:7%;"><input class="rep-inp center" data-rep="${shiftKey}" data-path="rotacoes.${idx}.${ck}.hora" value="${esc(row[ck].hora)}" /></td>
+                <td style="width:11%;"><input class="rep-inp center" data-rep="${shiftKey}" data-path="rotacoes.${idx}.posto" value="${esc(row.posto)}" /></td>
+                <td style="width:7%;"><input class="rep-inp center bold-inp" data-rep="${shiftKey}" data-path="rotacoes.${idx}.${ck}.elem" value="${esc(row[ck].elem)}" /></td>
+              `).join('')}
+            </tr>`).join('')}
+        </table>`;
+    }
+
+    const alimentacaoHtml = shiftKey === 'T1T2' ? `
+      <div class="section-bar">Alimentação</div>
+      <table class="grid-table compact-table">
+        <tr><th style="width:16%;">Refeição</th><th style="width:12%;">Tipo</th><th>Menu</th></tr>
+        <tr>
+          <th colspan="2">Pequeno-Almoço</th>
+          <td><input class="rep-inp" data-rep="${shiftKey}" data-path="alimentacao.pequenoAlmoco" value="${esc(rep.alimentacao.pequenoAlmoco)}" /></td>
+        </tr>
+        <tr>
+          <th rowspan="2">Almoço</th>
+          <th>Normal</th>
+          <td><input class="rep-inp" data-rep="${shiftKey}" data-path="alimentacao.almocoNormal" value="${esc(rep.alimentacao.almocoNormal)}" /></td>
+        </tr>
+        <tr>
+          <th>Dieta</th>
+          <td><input class="rep-inp" data-rep="${shiftKey}" data-path="alimentacao.almocoDieta" value="${esc(rep.alimentacao.almocoDieta)}" /></td>
+        </tr>
+        <tr>
+          <th rowspan="2">Jantar</th>
+          <th>Normal</th>
+          <td><input class="rep-inp" data-rep="${shiftKey}" data-path="alimentacao.jantarNormal" value="${esc(rep.alimentacao.jantarNormal)}" /></td>
+        </tr>
+        <tr>
+          <th>Dieta</th>
+          <td><input class="rep-inp" data-rep="${shiftKey}" data-path="alimentacao.jantarDieta" value="${esc(rep.alimentacao.jantarDieta)}" /></td>
+        </tr>
+        <tr>
+          <th colspan="2">Reforço</th>
+          <td><input class="rep-inp" data-rep="${shiftKey}" data-path="alimentacao.reforco" value="${esc(rep.alimentacao.reforco)}" /></td>
+        </tr>
+      </table>` : '';
+
+    return `
+      <div class="rel-wrapper ${isActiveOnScreen ? '' : 'rel-screen-hidden'}" data-rel-shift="${shiftKey}">
+        <!-- PÁGINA 1 -->
+        <div class="card rel-page">
+          <div class="rel-hdr ${di.kind}">
+            <div class="rel-hdr-left">
+              <h3>Estabelecimento Prisional de Caldas da Rainha</h3>
+              <p>Serviço de Vigilância — <strong>Relatório do Graduado de Serviço</strong></p>
+              <p class="rel-shift-tag">${esc(meta.subtitle)}</p>
+            </div>
+            <div class="rel-hdr-right">
+              <div class="rel-visto">Visto: _________________</div>
+              <div class="rel-date"><strong>Data:</strong> ${esc(dateLine)}</div>
+            </div>
+          </div>
+
+          <div class="section-bar">${esc(meta.elementsTitle)}</div>
+          <div class="rel-stats-row">
+            <span><strong>Serviço:</strong> ${list.length}</span>
+            <label><strong>Faltas:</strong> <input class="rep-stat-inp" data-rep="${shiftKey}" data-path="faltas" value="${esc(rep.faltas)}" /></label>
+            ${shiftKey === 'T1T2' ? `<label><strong>Apresentações:</strong> <input class="rep-stat-inp" data-rep="${shiftKey}" data-path="apresentacoes" value="${esc(rep.apresentacoes)}" /></label>` : ''}
+          </div>
+
+          <table class="grid-table compact-table">
+            <tr>
+              <th style="width:10%;">Nº Esc.</th>
+              <th style="width:42%;">Nome</th>
+              <th style="width:16%;">Turno(s)</th>
+              <th style="width:32%;">Rubrica</th>
+            </tr>
+            ${list.length
+              ? list.map((i) => `<tr style="height:26px;"><td><strong>${esc(i.label)}</strong></td><td style="text-align:left;">${esc(i.el.name)}</td><td>${esc(i.codes.join(' + '))}</td><td class="rubrica-cell">&nbsp;</td></tr>`).join('')
+              : '<tr><td colspan="4">Sem elementos</td></tr>'}
+            <tr class="handwrite-row" title="Linha livre para apresentação imprevista">
+              <td>&nbsp;</td><td>&nbsp;</td><td>&nbsp;</td><td class="rubrica-cell">&nbsp;</td>
+            </tr>
+          </table>
+
+          ${specificHtml}
+
+          <div class="section-bar">Trocas de Serviço / Turno entre Elementos de Vigilância</div>
+          <table class="grid-table compact-table">
+            <tr>
+              <th colspan="2">Escalado para prestar serviço</th>
+              <th colspan="2">Efectua o serviço</th>
+              <th rowspan="2" style="width:12%;">Período(s)</th>
+            </tr>
+            <tr>
+              <th style="width:35%;">Nome</th><th style="width:9%;">N.º</th>
+              <th style="width:35%;">Nome</th><th style="width:9%;">N.º</th>
+            </tr>
+            ${swapRowsHtml}
+          </table>
+
+          <div style="margin-top:6px;">
+            <label style="font-weight:700;font-size:11px;display:block;margin-bottom:2px;">Obs.:</label>
+            <textarea class="obs-textarea mini-textarea" data-rep="${shiftKey}" data-path="obs">${esc(rep.obs || '')}</textarea>
+          </div>
+
+          <div class="rel-footer">
+            <p class="rel-place">Estabelecimento Prisional Regional de Caldas da Rainha, ${esc(dateStr)}</p>
+            <div class="rel-sigs">
+              <div>O Graduado de Serviço${gradName ? ` (${esc(gradName)})` : ''}<br/>___________________________________</div>
+              <div>O Chefe de Guardas<br/>___________________________________</div>
+            </div>
+          </div>
+        </div>
+
+        <!-- PÁGINA 2 -->
+        <div class="card rel-page">
+          <div class="rel-hdr ${di.kind}">
+            <div class="rel-hdr-left">
+              <h3>Estabelecimento Prisional de Caldas da Rainha</h3>
+              <p>Serviço de Vigilância — <strong>Relatório do Graduado de Serviço (Pág. 2)</strong></p>
+              <p class="rel-shift-tag">${esc(meta.subtitle)}</p>
+            </div>
+            <div class="rel-hdr-right">
+              <div class="rel-visto">Visto: _________________</div>
+              <div class="rel-date"><strong>Data:</strong> ${esc(dateLine)}</div>
+            </div>
+          </div>
+
+          <div class="section-bar">Movimento da População Prisional</div>
+          <div class="pop-top-row">
+            <label><strong>Transporte do dia anterior:</strong>
+              <input type="number" min="0" class="rep-num-inp" data-rep="${shiftKey}" data-path="pop.transporte" data-pop-calc="${shiftKey}" value="${esc(pop.transporte)}" />
+            </label>
+          </div>
+
+          <div class="mov-split">
+            <div>
+              <div class="mov-subhdr">
+                <span>Reclusos — Entrados (Total +: <strong id="totPlus-${shiftKey}">${pt.totalPlus}</strong>)</span>
+                <button type="button" class="btn-tiny no-print" data-add-mov="${shiftKey}.entrados">+ Linha</button>
+              </div>
+              <table class="grid-table compact-table">
+                <tr><th>Nome</th><th style="width:30%;">Origem</th><th style="width:16%;">Cela</th></tr>
+                ${pop.entrados.map((r, i) => `
+                  <tr>
+                    <td><input class="rep-inp" data-rep="${shiftKey}" data-path="pop.entrados.${i}.nome" data-pop-calc="${shiftKey}" value="${esc(r.nome)}" /></td>
+                    <td><input class="rep-inp" data-rep="${shiftKey}" data-path="pop.entrados.${i}.local" value="${esc(r.local)}" /></td>
+                    <td><input class="rep-inp center" data-rep="${shiftKey}" data-path="pop.entrados.${i}.cela" value="${esc(r.cela)}" /></td>
+                  </tr>`).join('')}
+              </table>
+            </div>
+
+            <div>
+              <div class="mov-subhdr">
+                <span>Reclusos — Saídos / Transferidos (Total -: <strong id="totMinus-${shiftKey}">${pt.totalMinus}</strong>)</span>
+                <button type="button" class="btn-tiny no-print" data-add-mov="${shiftKey}.saidos">+ Linha</button>
+              </div>
+              <table class="grid-table compact-table">
+                <tr><th>Nome</th><th style="width:30%;">Destino</th><th style="width:16%;">Cela</th></tr>
+                ${pop.saidos.map((r, i) => `
+                  <tr>
+                    <td><input class="rep-inp" data-rep="${shiftKey}" data-path="pop.saidos.${i}.nome" data-pop-calc="${shiftKey}" value="${esc(r.nome)}" /></td>
+                    <td><input class="rep-inp" data-rep="${shiftKey}" data-path="pop.saidos.${i}.local" value="${esc(r.local)}" /></td>
+                    <td><input class="rep-inp center" data-rep="${shiftKey}" data-path="pop.saidos.${i}.cela" value="${esc(r.cela)}" /></td>
+                  </tr>`).join('')}
+              </table>
+            </div>
+          </div>
+
+          <div class="pop-grid">
+            <table class="grid-table compact-table">
+              <tr><th colspan="2">Efetivo por Setor</th></tr>
+              <tr><th style="text-align:left;">Zona Prisional — 1.º Piso</th><td style="width:28%;"><input type="number" min="0" class="rep-num-inp" data-rep="${shiftKey}" data-path="pop.piso1" data-pop-calc="${shiftKey}" value="${esc(pop.piso1)}" /></td></tr>
+              <tr><th style="text-align:left;">Zona Prisional — 2.º Piso</th><td><input type="number" min="0" class="rep-num-inp" data-rep="${shiftKey}" data-path="pop.piso2" data-pop-calc="${shiftKey}" value="${esc(pop.piso2)}" /></td></tr>
+              <tr><th style="text-align:left;">Camarata</th><td><input type="number" min="0" class="rep-num-inp" data-rep="${shiftKey}" data-path="pop.camarata" data-pop-calc="${shiftKey}" value="${esc(pop.camarata)}" /></td></tr>
+              <tr><th style="text-align:left;">Admissão — Celas Admissão</th><td><input type="number" min="0" class="rep-num-inp" data-rep="${shiftKey}" data-path="pop.celasAdmissao" data-pop-calc="${shiftKey}" value="${esc(pop.celasAdmissao)}" /></td></tr>
+              <tr><th style="text-align:left;">Admissão — Cela Disciplinar</th><td><input type="number" min="0" class="rep-num-inp" data-rep="${shiftKey}" data-path="pop.celaDisciplinar" data-pop-calc="${shiftKey}" value="${esc(pop.celaDisciplinar)}" /></td></tr>
+              <tr><th style="text-align:left;">Casa de Saída</th><td><input type="number" min="0" class="rep-num-inp" data-rep="${shiftKey}" data-path="pop.casaSaida" data-pop-calc="${shiftKey}" value="${esc(pop.casaSaida)}" /></td></tr>
+              <tr><th style="text-align:left;">Casa Regime Aberto</th><td><input type="number" min="0" class="rep-num-inp" data-rep="${shiftKey}" data-path="pop.casaRegimeAberto" data-pop-calc="${shiftKey}" value="${esc(pop.casaRegimeAberto)}" /></td></tr>
+              <tr class="tot-row"><th style="text-align:left;">Total Existente</th><td id="totExist-${shiftKey}"><strong>${pt.existente}</strong></td></tr>
+            </table>
+
+            <table class="grid-table compact-table">
+              <tr><th colspan="2">Resumo Geral</th></tr>
+              <tr><th style="text-align:left;">Total após Movimentos (Transp. + E - S)</th><td style="width:28%;" id="totApos-${shiftKey}"><strong>${pt.aposMov}</strong></td></tr>
+              <tr><th style="text-align:left;">Diferença (Existente − Movimentos)</th><td id="totDiff-${shiftKey}" class="${pt.diff === 0 ? 'diff-ok' : 'diff-err'}"><strong>${pt.diff}</strong></td></tr>
+              <tr><th style="text-align:left;">Noutros Estabelecimentos</th><td><input type="number" min="0" class="rep-num-inp" data-rep="${shiftKey}" data-path="pop.noutrosEp" data-pop-calc="${shiftKey}" value="${esc(pop.noutrosEp)}" /></td></tr>
+              <tr><th style="text-align:left;">Saídas Precárias</th><td><input type="number" min="0" class="rep-num-inp" data-rep="${shiftKey}" data-path="pop.saidasPrecarias" data-pop-calc="${shiftKey}" value="${esc(pop.saidasPrecarias)}" /></td></tr>
+              <tr><th style="text-align:left;">Hospitalizados</th><td><input type="number" min="0" class="rep-num-inp" data-rep="${shiftKey}" data-path="pop.hospitalizados" data-pop-calc="${shiftKey}" value="${esc(pop.hospitalizados)}" /></td></tr>
+              <tr><th style="text-align:left;">Evadidos</th><td><input type="number" min="0" class="rep-num-inp" data-rep="${shiftKey}" data-path="pop.evadidos" data-pop-calc="${shiftKey}" value="${esc(pop.evadidos)}" /></td></tr>
+              <tr class="tot-row"><th style="text-align:left;">Total Geral</th><td id="totGeral-${shiftKey}"><strong>${pt.totalGeral}</strong></td></tr>
+              <tr><th style="text-align:left;">Trânsitos</th><td><input type="number" min="0" class="rep-num-inp" data-rep="${shiftKey}" data-path="pop.transitos" value="${esc(pop.transitos)}" /></td></tr>
+            </table>
+          </div>
+
+          ${alimentacaoHtml}
+
+          <div class="section-bar">Ocorrências</div>
+          <textarea class="obs-textarea ocorrencias-ta" data-rep="${shiftKey}" data-path="ocorrencias" placeholder="Registe aqui ocorrências relevantes do turno...">${esc(rep.ocorrencias || '')}</textarea>
+
+          <div class="mov-subhdr" style="margin-top:8px;">
+            <span><strong>Mudanças de Cela</strong></span>
+            <button type="button" class="btn-tiny no-print" data-add-cela="${shiftKey}">+ Linha</button>
+          </div>
+          <table class="grid-table compact-table">
+            <tr>
+              <th style="width:40%;">Nome do Recluso</th>
+              <th style="width:12%;">Da Cela</th>
+              <th style="width:12%;">P/ Cela</th>
+              <th style="width:36%;">Motivo</th>
+            </tr>
+            ${rep.mudancasCela.map((mc, i) => `
+              <tr>
+                <td><input class="rep-inp" data-rep="${shiftKey}" data-path="mudancasCela.${i}.nome" value="${esc(mc.nome)}" /></td>
+                <td><input class="rep-inp center" data-rep="${shiftKey}" data-path="mudancasCela.${i}.de" value="${esc(mc.de)}" /></td>
+                <td><input class="rep-inp center" data-rep="${shiftKey}" data-path="mudancasCela.${i}.para" value="${esc(mc.para)}" /></td>
+                <td><input class="rep-inp" data-rep="${shiftKey}" data-path="mudancasCela.${i}.motivo" value="${esc(mc.motivo)}" /></td>
+              </tr>`).join('')}
+          </table>
+
+          <div class="rel-footer">
+            <p class="rel-place">Estabelecimento Prisional Regional de Caldas da Rainha, ${esc(dateStr)}</p>
+            <div class="rel-sigs">
+              <div>O Graduado de Serviço${gradName ? ` (${esc(gradName)})` : ''}<br/>___________________________________</div>
+              <div>O Chefe de Guardas<br/>___________________________________</div>
+            </div>
+          </div>
+        </div>
+      </div>`;
+  }
+
+  function refreshPopTotalsUI(shiftKey, scale) {
+    const pt = computePopTotals(scale.relatorios[shiftKey].pop);
+    const setTxt = (id, v) => {
+      const el = document.getElementById(id);
+      if (el) el.innerHTML = `<strong>${v}</strong>`;
+    };
+    const setSimple = (id, v) => {
+      const el = document.getElementById(id);
+      if (el) el.textContent = String(v);
+    };
+    setSimple(`totPlus-${shiftKey}`, pt.totalPlus);
+    setSimple(`totMinus-${shiftKey}`, pt.totalMinus);
+    setTxt(`totExist-${shiftKey}`, pt.existente);
+    setTxt(`totApos-${shiftKey}`, pt.aposMov);
+    setTxt(`totGeral-${shiftKey}`, pt.totalGeral);
+    const diffEl = document.getElementById(`totDiff-${shiftKey}`);
+    if (diffEl) {
+      diffEl.innerHTML = `<strong>${pt.diff}</strong>`;
+      diffEl.className = pt.diff === 0 ? 'diff-ok' : 'diff-err';
+    }
+  }
+
+  function copyPrevPopIntoReport(shiftKey) {
+    const scale = getOrCreateCurrentDayScale();
+    const findPop = (dayObj, shiftOrder) => {
+      if (!dayObj || !dayObj.relatorios) return null;
+      for (const k of shiftOrder) {
+        const r = dayObj.relatorios[k];
+        if (r && r.pop && computePopTotals(r.pop).existente > 0) {
+          return { shift: k, pop: r.pop };
+        }
+      }
+      return null;
+    };
+
+    let found = null;
+    let srcLabel = '';
+    if (shiftKey === 'T1T2') {
+      found = findPop(scale, ['T0']);
+      if (found) srcLabel = 'T0 de hoje';
+    } else if (shiftKey === 'T3') {
+      found = findPop(scale, ['T1T2', 'T0']);
+      if (found) srcLabel = found.shift === 'T1T2' ? 'T1/T2 de hoje' : 'T0 de hoje';
+    }
+
+    if (!found) {
+      const prevDate = HorasEPTurnosReader.addDaysISO(currentDate, -1);
+      found = findPop(escalaData.days[prevDate], ['T3', 'T1T2', 'T0']);
+      if (found) srcLabel = `${found.shift === 'T1T2' ? 'T1/T2' : found.shift} de ${prevDate}`;
+    }
+
+    if (!found) {
+      showToast('Não foi encontrado efetivo anterior preenchido (hoje ou dia anterior).');
+      return;
+    }
+
+    const prevTotals = computePopTotals(found.pop);
+    const targetPop = scale.relatorios[shiftKey].pop;
+    targetPop.transporte = String(prevTotals.existente);
+    ['piso1', 'piso2', 'camarata', 'celasAdmissao', 'celaDisciplinar', 'casaSaida', 'casaRegimeAberto', 'noutrosEp', 'saidasPrecarias', 'hospitalizados', 'evadidos', 'transitos'].forEach((f) => {
+      targetPop[f] = found.pop[f] || '';
+    });
+    scale.manualEdited = true;
+    saveLocal(LOCAL_ESCALA_KEY, escalaData);
+    showToast(`Efetivo copiado de ${srcLabel}!`);
+    renderRelatoriosTab();
+  }
+
+  function renderRelatoriosTab() {
+    const analysis = EscalaEngine.analyzeDayFromTurnos(turnosState, currentDate, escalaData.profiles);
+    const scale = getOrCreateCurrentDayScale();
+    const [y, m, d] = currentDate.split('-').map(Number);
+    const dateStr = `${d} de ${MONTH_NAMES[m - 1]} de ${y}`;
+
+    // Preencher campos derivados vazios sempre que abre
+    ['T0', 'T1T2', 'T3'].forEach((sk) => {
+      scale.relatorios[sk] = EscalaEngine.syncReportFromScale(scale.relatorios[sk], sk, scale, analysis, false);
+    });
+
+    const container = document.getElementById('relatoriosContainer');
+    container.innerHTML = `
+      <div class="rel-toolbar no-print">
+        <div class="rel-subtabs">
+          ${['T0', 'T1T2', 'T3'].map((sk) => `
+            <button type="button" class="subtab-btn ${currentReportShift === sk ? 'active' : ''}" data-rel-tab="${sk}">
+              ${esc(REPORT_META[sk].btnLabel)}
+            </button>`).join('')}
+        </div>
+        <div class="rel-actions">
+          <button type="button" class="btn btn-light" id="btnSyncRelFromScale">🔄 Atualizar da Escala</button>
+          <button type="button" class="btn btn-light" id="btnCopyPrevPop">📋 Copiar Efetivo Anterior</button>
+          <button type="button" class="btn btn-accent" id="btnPrintRelOne">🖨️ Imprimir este Relatório</button>
+          <button type="button" class="btn btn-light" id="btnPrintRelAll">🖨️ Imprimir os 3 Relatórios</button>
+        </div>
+      </div>
+      <div class="rel-sheets-wrap">
+        ${buildSingleReportHtml('T0', scale, analysis, dateStr, currentReportShift === 'T0')}
+        ${buildSingleReportHtml('T1T2', scale, analysis, dateStr, currentReportShift === 'T1T2')}
+        ${buildSingleReportHtml('T3', scale, analysis, dateStr, currentReportShift === 'T3')}
+      </div>
+    `;
+
+    container.querySelectorAll('[data-rel-tab]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        currentReportShift = btn.dataset.relTab;
+        renderRelatoriosTab();
+      });
+    });
+
+    container.querySelectorAll('[data-rep][data-path]').forEach((inp) => {
+      inp.addEventListener('input', () => {
+        const sk = inp.dataset.rep;
+        const path = inp.dataset.path;
+        setNested(scale.relatorios[sk], path, inp.value);
+        scale.manualEdited = true;
+        scale.updatedAt = Date.now();
+        saveLocal(LOCAL_ESCALA_KEY, escalaData);
+        if (/^rotacoes\.\d+\.posto$/.test(path)) {
+          container.querySelectorAll(`[data-rep="${sk}"][data-path="${path}"]`).forEach((peer) => {
+            if (peer !== inp) peer.value = inp.value;
+          });
+        }
+        if (inp.dataset.popCalc) {
+          refreshPopTotalsUI(inp.dataset.popCalc, scale);
+        }
+      });
+    });
+
+    container.querySelectorAll('[data-add-mov]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const [sk, listName] = btn.dataset.addMov.split('.');
+        scale.relatorios[sk].pop[listName].push({ nome: '', local: '', cela: '' });
+        scale.manualEdited = true;
+        saveLocal(LOCAL_ESCALA_KEY, escalaData);
+        renderRelatoriosTab();
+      });
+    });
+
+    container.querySelectorAll('[data-add-cela]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const sk = btn.dataset.addCela;
+        scale.relatorios[sk].mudancasCela.push({ nome: '', de: '', para: '', motivo: '' });
+        scale.manualEdited = true;
+        saveLocal(LOCAL_ESCALA_KEY, escalaData);
+        renderRelatoriosTab();
+      });
+    });
+
+    document.getElementById('btnSyncRelFromScale').onclick = () => {
+      scale.relatorios[currentReportShift] = EscalaEngine.syncReportFromScale(
+        scale.relatorios[currentReportShift], currentReportShift, scale, analysis, true
+      );
+      scale.manualEdited = true;
+      saveLocal(LOCAL_ESCALA_KEY, escalaData);
+      showToast('Postos e rotações atualizados a partir da escala!');
+      renderRelatoriosTab();
+    };
+    document.getElementById('btnCopyPrevPop').onclick = () => copyPrevPopIntoReport(currentReportShift);
+    document.getElementById('btnPrintRelOne').onclick = () => triggerPrint('relatorio');
+    document.getElementById('btnPrintRelAll').onclick = () => triggerPrint('relatorios-all');
+  }
+
+  // ==================== IMPRESSÃO / NAVEGAÇÃO ====================
   function triggerPrint(mode) {
     if (mode === 'all') {
       renderEscalaTab();
       renderChamadaTab();
     } else if (mode === 'chamada') {
       renderChamadaTab();
+    } else if (mode === 'relatorio' || mode === 'relatorios-all') {
+      renderRelatoriosTab();
     } else {
       renderEscalaTab();
     }
@@ -816,11 +1462,17 @@
 
   function renderAll() {
     document.getElementById('datePicker').value = currentDate;
+    updateNavDayBadge();
+
     document.getElementById('tabEscala').classList.toggle('hidden', currentTab !== 'escala');
     document.getElementById('tabPerfis').classList.toggle('hidden', currentTab !== 'perfis');
     document.getElementById('tabChamada').classList.toggle('hidden', currentTab !== 'chamada');
+    document.getElementById('tabRelatorios').classList.toggle('hidden', currentTab !== 'relatorios');
     document.getElementById('tabConfig').classList.toggle('hidden', currentTab !== 'config');
-    document.body.dataset.printMode = currentTab === 'chamada' ? 'chamada' : 'escala';
+
+    document.body.dataset.printMode =
+      currentTab === 'chamada' ? 'chamada'
+      : (currentTab === 'relatorios' ? 'relatorio' : 'escala');
 
     document.querySelectorAll('.tab-btn').forEach((b) => {
       b.classList.toggle('active', b.dataset.tab === currentTab);
@@ -829,6 +1481,7 @@
     if (currentTab === 'escala') renderEscalaTab();
     else if (currentTab === 'perfis') renderProfilesTab();
     else if (currentTab === 'chamada') renderChamadaTab();
+    else if (currentTab === 'relatorios') renderRelatoriosTab();
     else if (currentTab === 'config') {
       document.getElementById('cfgUrlInput').value = cfg.execUrl;
       document.getElementById('cfgSecretInput').value = cfg.secret;
@@ -876,7 +1529,10 @@
     };
 
     document.getElementById('btnPrint').onclick = () => {
-      triggerPrint(currentTab === 'chamada' ? 'chamada' : 'escala');
+      const mode = currentTab === 'chamada'
+        ? 'chamada'
+        : (currentTab === 'relatorios' ? 'relatorio' : 'escala');
+      triggerPrint(mode);
     };
     document.getElementById('btnCloseModal').onclick = closeModal;
     document.getElementById('slotModal').onclick = (e) => {

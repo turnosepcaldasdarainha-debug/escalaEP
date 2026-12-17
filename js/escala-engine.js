@@ -1,4 +1,4 @@
-/* Escala EP — Motor de Distribuição Automática, Validação e Relatórios (v1.2.4) */
+/* Escala EP — Motor de Distribuição Automática, Validação e Relatórios (v1.2.6) */
 (function (global) {
   'use strict';
 
@@ -1962,13 +1962,16 @@
         };
         if (rec.info) {
           multiPost[blockKey][rec.info.id] = entry;
-          multiPost[blockKey][rec.info.label] = entry;
-          multiPost[blockKey][rec.info.shortName] = entry;
         } else {
-          multiPost[blockKey][rec.display] = entry;
+          multiPost[blockKey][`raw:${rec.display}`] = entry;
         }
 
-        if (postList.length >= 2) {
+        const onlyMotoristaAndDiligencia =
+          blockKey === 'DIURNO' &&
+          postList.includes('Motorista Dia') &&
+          postList.every((g) => g === 'Motorista Dia' || g.startsWith('Diligência'));
+
+        if (postList.length >= 2 && !onlyMotoristaAndDiligencia) {
           rec.paths.forEach((p) => multiPostPaths.add(p));
           warnings.push({
             type: 'multi-post',

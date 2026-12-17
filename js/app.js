@@ -1,4 +1,4 @@
-/* Escala EP v1.2.5 — Interface, Login (Turnos EP), 4 Níveis de Acesso, Sincronização Drive, Diligências, Chamadas, Relatórios e PDF */
+/* Escala EP v1.2.6 — Interface, Login (Turnos EP), 4 Níveis de Acesso, Sincronização Drive, Diligências, Chamadas, Relatórios e PDF */
 (function () {
   'use strict';
 
@@ -886,6 +886,68 @@
       const prevVal = String(getNested(scale, path) || '').trim();
       const nextVal = String(v || '').trim();
       setNested(scale, path, nextVal);
+
+      // Se o Motorista Dia for colocado numa Diligência, retira-o automaticamente do Pátio
+      if (path.startsWith('diurno.diligenciasSlots.') && nextVal) {
+        const motVal = String(scale.diurno.motoristaDia || '').trim();
+        if (motVal && nextVal === motVal) {
+          ['patio_1', 'patio_2', 'patio_3'].forEach((pk) => {
+            if (String(scale.diurno[pk] || '').trim() === motVal) {
+              scale.diurno[pk] = '';
+            }
+          });
+        }
+      }
+
+      // Se alterar 1.º/2.º Piso da Zona Prisional, Graduado T1/T2 ou Pátio na Escala Diária,
+      // atualiza automaticamente a tabela de Verificação no Relatório T1/T2 (preservando as horas)
+      if (
+        path.startsWith('diurno.piso1_') ||
+        path.startsWith('diurno.piso2_') ||
+        path === 'chefia.gradT1' ||
+        path === 'chefia.gradT2' ||
+        path.startsWith('diurno.patio_')
+      ) {
+        const repT1T2 = EscalaEngine.ensureReportShape(scale.relatorios.T1T2, 'T1T2');
+        const findInfo = (lbl) => {
+          const str = String(lbl || '').trim();
+          if (!str) return null;
+          return Object.values(analysis.elementInfoMap).find(
+            (i) => i.label === str || i.shortName === str
+          ) || null;
+        };
+
+        // 1) Atualizar Verificação / Batimento de Grades (Zona Prisional 1.º e 2.º Piso)
+        if (path.startsWith('diurno.piso1_') || path.startsWith('diurno.piso2_') || path === 'chefia.gradT1' || path === 'chefia.gradT2') {
+          const zp = [scale.diurno.piso1_1, scale.diurno.piso2_1].filter(Boolean);
+          const uniqueZp = [];
+          zp.forEach((z) => { if (!uniqueZp.includes(z)) uniqueZp.push(z); });
+          const gradStr = [scale.chefia.gradT1, scale.chefia.gradT2].filter(Boolean).join(' / ');
+
+          for (let i = 0; i < 2; i++) {
+            const zInfo = uniqueZp[i] ? findInfo(uniqueZp[i]) : null;
+            repT1T2.grades[i].num = zInfo ? zInfo.label : (uniqueZp[i] || '');
+            repT1T2.grades[i].elem = zInfo ? zInfo.shortName : '';
+            repT1T2.grades[i].graduado = gradStr;
+          }
+        }
+
+        // 2) Atualizar também a Verificação Prévia do Pátio se o Pátio mudar
+        if (path.startsWith('diurno.patio_')) {
+          const pt = [scale.diurno.patio_1, scale.diurno.patio_2, scale.diurno.patio_3].filter(Boolean);
+          const uniquePt = [];
+          pt.forEach((p) => { if (!uniquePt.includes(p)) uniquePt.push(p); });
+
+          for (let i = 0; i < 2; i++) {
+            const pInfo = uniquePt[i] ? findInfo(uniquePt[i]) : null;
+            repT1T2.patio[i].num = pInfo ? pInfo.label : (uniquePt[i] || '');
+            repT1T2.patio[i].elem = pInfo ? pInfo.shortName : '';
+          }
+        }
+
+        scale.relatorios.T1T2 = repT1T2;
+      }
+
       if (nextVal !== prevVal) {
         scale.scaleEdited = true;
         scale.manualEdited = true;

@@ -1,4 +1,4 @@
-/* Escala EP — Motor de Distribuição Automática, Validação e Relatórios (v1.2.0) */
+/* Escala EP — Motor de Distribuição Automática, Validação e Relatórios (v1.2.4) */
 (function (global) {
   'use strict';
 
@@ -23,6 +23,8 @@
 
   const RESTRICTED_POSTS = [
     'Zona Prisional',
+    'Zona Prisional 1º Piso',
+    'Zona Prisional 2º Piso',
     'Portaria',
     'Pátio',
     'CCTV',
@@ -46,9 +48,9 @@
 
   function createEmptyChamadaMeta() {
     return {
-      T0: { presencas: '', faltas: '', dispensado: '', obs: '' },
-      DIURNO: { presencas: '', faltas: '', dispensado: '', obs: '' },
-      T3: { presencas: '', faltas: '', dispensado: '', obs: '' }
+      T0: { presencas: '', faltas: '', dispensado: '', obs: '', overrides: {}, extraRows: [] },
+      DIURNO: { presencas: '', faltas: '', dispensado: '', obs: '', overrides: {}, extraRows: [] },
+      T3: { presencas: '', faltas: '', dispensado: '', obs: '', overrides: {}, extraRows: [] }
     };
   }
 
@@ -232,6 +234,7 @@
       chamada: createEmptyChamadaMeta(),
       relatorios: createEmptyRelatorios(),
       observacoes: DEFAULT_OBS,
+      scaleEdited: false,
       manualEdited: false,
       updatedAt: Date.now()
     };
@@ -307,11 +310,27 @@
     out.diurno.visitas = Object.assign({}, base.diurno.visitas, sd.visitas || {});
     out.diurno.rendicoes = Object.assign({}, base.diurno.rendicoes, sd.rendicoes || {});
     out.diurno.diligenciasSlots = Object.assign({}, base.diurno.diligenciasSlots, sd.diligenciasSlots || {});
+    const ensureChamadaSection = (raw, fallback) => {
+      const merged = Object.assign({}, fallback, raw || {});
+      merged.overrides = (raw && raw.overrides && typeof raw.overrides === 'object' && !Array.isArray(raw.overrides))
+        ? Object.assign({}, raw.overrides)
+        : {};
+      merged.extraRows = Array.isArray(raw && raw.extraRows)
+        ? raw.extraRows.map((r) => ({
+            elementId: String((r && r.elementId) || ''),
+            label: String((r && r.label) || ''),
+            name: String((r && r.name) || ''),
+            turnos: String((r && r.turnos) || '')
+          }))
+        : [];
+      return merged;
+    };
+
     const sc = scale.chamada || {};
     out.chamada = {
-      T0: Object.assign({}, base.chamada.T0, sc.T0 || {}),
-      DIURNO: Object.assign({}, base.chamada.DIURNO, sc.DIURNO || {}),
-      T3: Object.assign({}, base.chamada.T3, sc.T3 || {})
+      T0: ensureChamadaSection(sc.T0, base.chamada.T0),
+      DIURNO: ensureChamadaSection(sc.DIURNO, base.chamada.DIURNO),
+      T3: ensureChamadaSection(sc.T3, base.chamada.T3)
     };
     const sr = scale.relatorios || {};
     out.relatorios = {
@@ -319,6 +338,7 @@
       T1T2: ensureReportShape(sr.T1T2, 'T1T2'),
       T3: ensureReportShape(sr.T3, 'T3')
     };
+    out.scaleEdited = Boolean(scale.scaleEdited);
     return out;
   }
 
@@ -362,6 +382,19 @@
     return Boolean(info && !NON_POST_ROLES.has(info.mainRole) && info.mainRole !== 'Impedido');
   }
 
+  function isRestrictedForPost(info, postGroup, ignoreRestrictions) {
+    if (ignoreRestrictions || !info || !postGroup) return false;
+    const list = Array.isArray(info.restricted) ? info.restricted : [];
+    if (list.includes(postGroup)) return true;
+    if (
+      (postGroup === 'Zona Prisional 1º Piso' || postGroup === 'Zona Prisional 2º Piso') &&
+      list.includes('Zona Prisional')
+    ) {
+      return true;
+    }
+    return false;
+  }
+
   function isWeekendDate(dateISO) {
     const d = global.HorasEPTurnosReader.parseDateISO(dateISO);
     const dow = d.getDay();
@@ -391,11 +424,14 @@
 
   /**
    * Conta quantas vezes um conjunto de elementos coincidiu no mesmo bloco nos últimos 90 dias
-   * anteriores a `dateISO` (evita paridade fixa em ciclos de 6 dias!).
+   * anteriores a `dateISO` (aceita tanto `turnosState` como um `reader` já criado).
    */
-  function countCoincidencesPrior(turnosState, elementIds, blockKey, dateISO) {
+  function countCoincidencesPrior(turnosStateOrReader, elementIds, blockKey, dateISO) {
     if (!Array.isArray(elementIds) || elementIds.length < 2) return 0;
-    const reader = global.HorasEPTurnosReader.createTurnosReader(turnosState);
+    const reader = (turnosStateOrReader && typeof turnosStateOrReader.getDayItemsForElement === 'function')
+      ? turnosStateOrReader
+      : global.HorasEPTurnosReader.createTurnosReader(turnosStateOrReader);
+
     const hasBlock = (codes) => {
       if (blockKey === 'T0') return codes.includes('T0');
       if (blockKey === 'T3') return codes.includes('T3');
@@ -420,6 +456,336 @@
       if (allPresent) count++;
     }
     return count;
+  }
+
+  /**
+   * Constrói o histórico de postos dos últimos 90 dias estritamente anteriores a `dateISO`
+   * a partir de `escalaData.days`, para rodar os elementos de forma equilibrada.
+   */
+  function buildPostHistory(allDays, dateISO, elementInfoMap) {
+    const stats = {};
+    if (!allDays || typeof allDays !== 'object' || !dateISO) {
+      return {
+        get() { return { count: 0, lastDate: '' }; }
+      };
+    }
+
+    const labelToId = new Map();
+    Object.values(elementInfoMap || {}).forEach((info) => {
+      if (info.label) labelToId.set(info.label, info.id);
+      if (info.shortName && !labelToId.has(info.shortName)) {
+        labelToId.set(info.shortName, info.id);
+      }
+    });
+
+    const minISO = global.HorasEPTurnosReader.addDaysISO(dateISO, -90);
+    const dates = Object.keys(allDays)
+      .filter((d) => /^\d{4}-\d{2}-\d{2}$/.test(d) && d >= minISO && d < dateISO)
+      .sort();
+
+    const recordDay = (postKey, dayDate, rawLabels) => {
+      const seen = new Set();
+      rawLabels.forEach((raw) => {
+        const str = String(raw || '').trim();
+        if (!str) return;
+        const elKey = labelToId.get(str) || str;
+        if (seen.has(elKey)) return;
+        seen.add(elKey);
+        if (!stats[postKey]) stats[postKey] = new Map();
+        const map = stats[postKey];
+        const cur = map.get(elKey) || { count: 0, lastDate: '' };
+        cur.count += 1;
+        cur.lastDate = dayDate;
+        map.set(elKey, cur);
+      });
+    };
+
+    dates.forEach((d) => {
+      const day = allDays[d];
+      if (!day || typeof day !== 'object') return;
+
+      const t0 = day.t0 || {};
+      recordDay('t0.cctv', d, [t0.cctv_1]);
+      recordDay('t0.zp', d, [t0.piso1_1, t0.piso1_2, t0.piso2_1, t0.piso2_2]);
+      recordDay('t0.portaria', d, [t0.portaria_1, t0.portaria_2]);
+      recordDay('t0.posto2', d, [t0.posto2_1, t0.posto2_2]);
+      recordDay('t0.torre', d, [t0.torre_1]);
+
+      const di = day.diurno || {};
+      const dv = di.visitas || {};
+      const db = di.brigadas || {};
+      recordDay('diurno.motorista', d, [di.motoristaDia]);
+      recordDay('diurno.brigada_polis', d, [db.polis]);
+      recordDay('diurno.brigada_man', d, [db.man]);
+      recordDay('diurno.cctv', d, [di.cctv_1, di.cctv_2]);
+      recordDay('diurno.portaria', d, [di.portaria_1, di.portaria_2, di.portaria_3]);
+      recordDay('diurno.posto2', d, [di.posto2_1, di.posto2_2]);
+      recordDay('diurno.posto3', d, [di.posto3_1, di.posto3_2]);
+      recordDay('diurno.piso1', d, [di.piso1_1, di.piso1_2]);
+      recordDay('diurno.piso2', d, [di.piso2_1, di.piso2_2]);
+      recordDay('diurno.zp', d, [di.piso1_1, di.piso1_2, di.piso2_1, di.piso2_2]);
+      recordDay('diurno.patio', d, [di.patio_1, di.patio_2, di.patio_3]);
+      recordDay('diurno.parl', d, [dv.parl_m1, dv.parl_m2, dv.parl_t1, dv.parl_t2]);
+      recordDay('diurno.acesso', d, [dv.acesso_m1, dv.acesso_m2, dv.acesso_t1, dv.acesso_t2]);
+      recordDay('diurno.sacos', d, [dv.sacos_m, dv.sacos_t]);
+      recordDay('diurno.torre', d, [di.torre_t1, di.torre_t2]);
+
+      const t3 = day.t3 || {};
+      recordDay('t3.cctv', d, [t3.cctv_1]);
+      recordDay('t3.zp', d, [t3.piso1_1, t3.piso1_2, t3.piso2_1, t3.piso2_2]);
+      recordDay('t3.portaria', d, [t3.portaria_1, t3.portaria_2]);
+      recordDay('t3.posto2', d, [t3.posto2_1, t3.posto2_2]);
+      recordDay('t3.torre', d, [t3.torre_1]);
+    });
+
+    return {
+      get(postKey, info) {
+        const map = stats[postKey];
+        if (!map || !info) return { count: 0, lastDate: '' };
+        return map.get(info.id) || map.get(info.label) || { count: 0, lastDate: '' };
+      }
+    };
+  }
+
+  /**
+   * Cria um comparador/seletor de rotação para os elementos de um turno.
+   */
+  function makeShiftRotator(pool, history, reader, blockKey, dateISO, ignoreRestrictions) {
+    const canonical = [...pool].sort(
+      (a, b) => a.scaleNum - b.scaleNum || a.label.localeCompare(b.label, 'pt-PT')
+    );
+    const ids = canonical.map((i) => i.id);
+    const baseOffset = canonical.length >= 2
+      ? countCoincidencesPrior(reader, ids, blockKey, dateISO)
+      : 0;
+    const posMap = new Map();
+    const len = canonical.length || 1;
+    canonical.forEach((info, idx) => {
+      posMap.set(info.id, ((idx - (baseOffset % len)) + len) % len);
+    });
+
+    const compare = (rotKey, a, b) => {
+      const ha = history.get(rotKey, a);
+      const hb = history.get(rotKey, b);
+      if (ha.count !== hb.count) return ha.count - hb.count;
+      if (ha.lastDate !== hb.lastDate) return ha.lastDate < hb.lastDate ? -1 : 1;
+      const pa = posMap.has(a.id) ? posMap.get(a.id) : 9999;
+      const pb = posMap.has(b.id) ? posMap.get(b.id) : 9999;
+      if (pa !== pb) return pa - pb;
+      return a.scaleNum - b.scaleNum || a.label.localeCompare(b.label, 'pt-PT');
+    };
+
+    const pick = (candidatePool, usedSet, postGroup, rotKey, predicate) => {
+      const eligible = candidatePool.filter(
+        (info) =>
+          !usedSet.has(info.id) &&
+          !isRestrictedForPost(info, postGroup, ignoreRestrictions) &&
+          (!predicate || predicate(info))
+      );
+      if (eligible.length === 0) return null;
+      eligible.sort((a, b) => compare(rotKey, a, b));
+      const chosen = eligible[0];
+      usedSet.add(chosen.id);
+      return chosen;
+    };
+
+    return { canonical, baseOffset, posMap, compare, pick };
+  }
+
+  /**
+   * Distribui elementos com perfil "Feminina" pelos postos preferenciais ativos,
+   * rodando-os entre esses postos (ignora restrições em T0 e T3).
+   */
+  function assignFemininasRotated(femPool, activeSlots, preferredKeys, usedSet, rotator, history, ignoreRestrictions) {
+    const fems = femPool
+      .filter((i) => !usedSet.has(i.id) && i.mainRole === 'Feminina')
+      .sort((a, b) => {
+        const ra = (!ignoreRestrictions &&
+          isRestrictedForPost(a, 'Zona Prisional 1º Piso', false) &&
+          isRestrictedForPost(a, 'Zona Prisional 2º Piso', false)) ? 0 : 1;
+        const rb = (!ignoreRestrictions &&
+          isRestrictedForPost(b, 'Zona Prisional 1º Piso', false) &&
+          isRestrictedForPost(b, 'Zona Prisional 2º Piso', false)) ? 0 : 1;
+        if (ra !== rb) return ra - rb;
+        const pa = rotator.posMap.has(a.id) ? rotator.posMap.get(a.id) : 9999;
+        const pb = rotator.posMap.has(b.id) ? rotator.posMap.get(b.id) : 9999;
+        return pa - pb || a.scaleNum - b.scaleNum;
+      });
+
+    fems.forEach((fem, femIdx) => {
+      const openSlots = activeSlots.filter(
+        (slot) =>
+          !slot.assigned &&
+          preferredKeys.includes(slot.key) &&
+          !isRestrictedForPost(fem, slot.postGroup, ignoreRestrictions)
+      );
+      if (openSlots.length === 0) return;
+
+      const sLen = openSlots.length;
+      const offset = (rotator.baseOffset + femIdx) % sLen;
+      const ranked = openSlots.map((slot, idx) => ({
+        slot,
+        stat: history.get(slot.rotKey, fem),
+        tie: ((idx - offset) + sLen) % sLen
+      }));
+      ranked.sort((a, b) => {
+        if (a.stat.count !== b.stat.count) return a.stat.count - b.stat.count;
+        if (a.stat.lastDate !== b.stat.lastDate) return a.stat.lastDate < b.stat.lastDate ? -1 : 1;
+        return a.tie - b.tie;
+      });
+
+      const targetSlot = ranked[0].slot;
+      targetSlot.assigned = fem;
+      usedSet.add(fem.id);
+    });
+  }
+
+  /**
+   * Evita que um posto prioritário fique vazio quando existe uma troca simples entre
+   * um elemento livre e outro já atribuído que respeite as restrições aplicáveis.
+   * Dá prioridade a postos menos prioritários (índices mais altos) como doadores.
+   */
+  function resolveEmptyRestrictedSlots(activeSlots, pool, usedSet, ignoreRestrictions) {
+    const emptySlots = activeSlots.filter((s) => !s.assigned);
+    if (emptySlots.length === 0) return;
+
+    const indexMap = new Map(activeSlots.map((s, idx) => [s, idx]));
+
+    emptySlots.forEach((emptySlot) => {
+      const unused = pool.filter((i) => !usedSet.has(i.id));
+      if (unused.length === 0) return;
+
+      const direct = unused.find((i) => !isRestrictedForPost(i, emptySlot.postGroup, ignoreRestrictions));
+      if (direct) {
+        emptySlot.assigned = direct;
+        usedSet.add(direct.id);
+        return;
+      }
+
+      const candidatesS2 = [...activeSlots]
+        .filter((s) => s.assigned && s !== emptySlot)
+        .sort((a, b) => {
+          const la = a.locked ? 1 : 0;
+          const lb = b.locked ? 1 : 0;
+          if (la !== lb) return la - lb;
+          if (String(emptySlot.postGroup || '').startsWith('Zona Prisional')) {
+            const fa = a.assigned.mainRole === 'Feminina' ? 1 : 0;
+            const fb = b.assigned.mainRole === 'Feminina' ? 1 : 0;
+            if (fa !== fb) return fa - fb;
+          }
+          return (indexMap.get(b) || 0) - (indexMap.get(a) || 0);
+        });
+
+      for (let uIdx = 0; uIdx < unused.length; uIdx++) {
+        const u = unused[uIdx];
+        for (let sIdx = 0; sIdx < candidatesS2.length; sIdx++) {
+          const s2 = candidatesS2[sIdx];
+          const cur = s2.assigned;
+          const uOkInS2 = !isRestrictedForPost(u, s2.postGroup, ignoreRestrictions);
+          const curOkInEmpty = !isRestrictedForPost(cur, emptySlot.postGroup, ignoreRestrictions);
+          if (uOkInS2 && curOkInEmpty) {
+            emptySlot.assigned = cur;
+            s2.assigned = u;
+            usedSet.add(u.id);
+            return;
+          }
+        }
+      }
+    });
+  }
+
+  /**
+   * Garante 2 elementos distintos na Zona Prisional (1.º e 2.º Piso) do bloco Diurno (T1/T2).
+   * Se faltar algum piso mesmo sem elementos livres, transfere a partir do posto doador de menor prioridade.
+   */
+  function ensureTwoInDiurnoZP(zpSlots, donorSlotsLowestFirst, pool, usedSet) {
+    const zpIds = new Set(zpSlots.filter((s) => s.assigned).map((s) => s.assigned.id));
+
+    zpSlots.forEach((zSlot) => {
+      if (zSlot.assigned) return;
+
+      const freeCandidate = pool.find(
+        (i) => !usedSet.has(i.id) && !zpIds.has(i.id) && !isRestrictedForPost(i, zSlot.postGroup, false)
+      );
+      if (freeCandidate) {
+        zSlot.assigned = freeCandidate;
+        usedSet.add(freeCandidate.id);
+        zpIds.add(freeCandidate.id);
+        return;
+      }
+
+      const donors = [...donorSlotsLowestFirst]
+        .filter((d) => d && d.assigned && !zpIds.has(d.assigned.id) && !isRestrictedForPost(d.assigned, zSlot.postGroup, false))
+        .sort((a, b) => {
+          const la = a.locked ? 1 : 0;
+          const lb = b.locked ? 1 : 0;
+          if (la !== lb) return la - lb;
+          return donorSlotsLowestFirst.indexOf(a) - donorSlotsLowestFirst.indexOf(b);
+        });
+
+      if (donors.length > 0) {
+        const donor = donors[0];
+        const moved = donor.assigned;
+        zSlot.assigned = moved;
+        zpIds.add(moved.id);
+        donor.assigned = null;
+
+        const replacement = pool.find(
+          (i) => !usedSet.has(i.id) && !isRestrictedForPost(i, donor.postGroup, false)
+        );
+        if (replacement) {
+          donor.assigned = replacement;
+          usedSet.add(replacement.id);
+        }
+      }
+    });
+  }
+
+  /**
+   * Serializa apenas os postos preenchidos pelo Auto-Preencher (excluindo notas, chamadas e relatórios)
+   * para detetar se a escala sofreu alterações manuais face à proposta automática.
+   */
+  function getScaleSlotsSnapshot(scale) {
+    const s = ensureDayScaleShape(scale, (scale && scale.dateISO) || '');
+    return JSON.stringify(
+      {
+        chefia: s.chefia,
+        t0: s.t0,
+        t3: s.t3,
+        diurno: {
+          chefeAla_1: s.diurno.chefeAla_1,
+          chefeAla_2: s.diurno.chefeAla_2,
+          piso1_1: s.diurno.piso1_1,
+          piso1_2: s.diurno.piso1_2,
+          piso2_1: s.diurno.piso2_1,
+          piso2_2: s.diurno.piso2_2,
+          patio_1: s.diurno.patio_1,
+          patio_2: s.diurno.patio_2,
+          patio_3: s.diurno.patio_3,
+          cctv_1: s.diurno.cctv_1,
+          cctv_2: s.diurno.cctv_2,
+          posto2_1: s.diurno.posto2_1,
+          posto2_2: s.diurno.posto2_2,
+          posto3_1: s.diurno.posto3_1,
+          posto3_2: s.diurno.posto3_2,
+          portaria_1: s.diurno.portaria_1,
+          portaria_2: s.diurno.portaria_2,
+          portaria_3: s.diurno.portaria_3,
+          torre_t1: s.diurno.torre_t1,
+          torre_t2: s.diurno.torre_t2,
+          motoristaDia: s.diurno.motoristaDia,
+          brigadas: s.diurno.brigadas,
+          visitas: s.diurno.visitas,
+          rendicoes: s.diurno.rendicoes,
+          diligenciasSlots: s.diurno.diligenciasSlots
+        }
+      },
+      (_, v) => (typeof v === 'string' ? v.trim() : v)
+    );
+  }
+
+  function hasScaleChanges(scaleA, scaleB) {
+    return getScaleSlotsSnapshot(scaleA) !== getScaleSlotsSnapshot(scaleB);
   }
 
   /**
@@ -448,29 +814,42 @@
       }
     });
 
-    // Os elementos de Portaria deslocados ficam em Escala (logo ao lado esquerdo de Mot./Port.)
     displacedPort.forEach((d) => escala.push(d));
     return { escala, mot, port };
   }
 
-  function pickRotatedPortaria(portList, turnosState, blockKey, dateISO) {
+  function pickRotatedPortaria(portList, reader, blockKey, dateISO, history) {
     if (!portList || portList.length === 0) return { chosen: null, extras: [] };
-    const sorted = [...portList].sort((a, b) => a.scaleNum - b.scaleNum);
+    const sorted = [...portList].sort(
+      (a, b) => a.scaleNum - b.scaleNum || a.label.localeCompare(b.label, 'pt-PT')
+    );
     if (sorted.length === 1) {
       return { chosen: sorted[0], extras: [] };
     }
+    const postKey = blockKey === 'T0' ? 't0.portaria' : (blockKey === 'T3' ? 't3.portaria' : 'diurno.portaria');
     const ids = sorted.map((p) => p.id);
-    const rotCount = countCoincidencesPrior(turnosState, ids, blockKey, dateISO);
-    const idx = rotCount % sorted.length;
-    const chosen = sorted[idx];
-    const extras = sorted.filter((_, i) => i !== idx);
-    return { chosen, extras };
+    const rotCount = countCoincidencesPrior(reader, ids, blockKey, dateISO);
+    const len = sorted.length;
+    const posMap = new Map();
+    sorted.forEach((p, i) => posMap.set(p.id, ((i - (rotCount % len)) + len) % len));
+
+    const ranked = [...sorted].sort((a, b) => {
+      if (history) {
+        const ha = history.get(postKey, a);
+        const hb = history.get(postKey, b);
+        if (ha.count !== hb.count) return ha.count - hb.count;
+        if (ha.lastDate !== hb.lastDate) return ha.lastDate < hb.lastDate ? -1 : 1;
+      }
+      return posMap.get(a.id) - posMap.get(b.id);
+    });
+
+    return { chosen: ranked[0], extras: ranked.slice(1) };
   }
 
   /**
    * Lê o estado da Turnos EP para uma data e classifica elementos, resumo (com rotação de Portaria) e trocas.
    */
-  function analyzeDayFromTurnos(turnosState, dateISO, profiles) {
+  function analyzeDayFromTurnos(turnosState, dateISO, profiles, allDays) {
     const reader = global.HorasEPTurnosReader.createTurnosReader(turnosState);
     const elements = Array.isArray(turnosState && turnosState.elements) ? turnosState.elements : [];
 
@@ -608,17 +987,22 @@
     });
     const diurnoAll = Array.from(diurnoMap.values()).sort(sortByScale);
 
-    // Rotação de elementos com perfil "Portaria" (elegíveis e sem restrição para Portaria)
-    const eligiblePort = (arr) => arr.filter((i) => i.mainRole === 'Portaria' && isPostEligible(i) && !i.restricted.includes('Portaria'));
-    const t0PortRot = pickRotatedPortaria(eligiblePort(byShift.T0), turnosState, 'T0', dateISO);
-    const diurnoPortRot = pickRotatedPortaria(eligiblePort(diurnoAll), turnosState, 'DIURNO', dateISO);
-    const t3PortRot = pickRotatedPortaria(eligiblePort(byShift.T3), turnosState, 'T3', dateISO);
+    const history = buildPostHistory(allDays, dateISO, elementInfoMap);
+    const eligiblePort = (arr, ignoreRestrictions) =>
+      arr.filter(
+        (i) =>
+          i.mainRole === 'Portaria' &&
+          isPostEligible(i) &&
+          (ignoreRestrictions || !isRestrictedForPost(i, 'Portaria', false))
+      );
+    const t0PortRot = pickRotatedPortaria(eligiblePort(byShift.T0, true), reader, 'T0', dateISO, history);
+    const diurnoPortRot = pickRotatedPortaria(eligiblePort(diurnoAll, false), reader, 'DIURNO', dateISO, history);
+    const t3PortRot = pickRotatedPortaria(eligiblePort(byShift.T3, true), reader, 'T3', dateISO, history);
 
     const t0PortSet = new Set(t0PortRot.chosen ? [t0PortRot.chosen.id] : []);
     const diurnoPortSet = new Set(diurnoPortRot.chosen ? [diurnoPortRot.chosen.id] : []);
     const t3PortSet = new Set(t3PortRot.chosen ? [t3PortRot.chosen.id] : []);
 
-    // Quadro resumo "Elementos de Serviço"
     const hrPool = byShift.DIURNO.filter((i) => !NON_POST_ROLES.has(i.mainRole));
     const shiftSummary = {
       t0: splitGuardsForSummary(byShift.T0, t0PortSet),
@@ -710,10 +1094,13 @@
   }
 
   /**
-   * Preenche automaticamente a escala diária segundo todas as regras oficiais.
+   * Preenche automaticamente a escala diária com prioridades oficiais e rotação em todos os turnos.
    */
-  function autoFillDayScale(turnosState, dateISO, profiles, existingScale) {
-    const analysis = analyzeDayFromTurnos(turnosState, dateISO, profiles);
+  function autoFillDayScale(turnosState, dateISO, profiles, existingScale, allDays) {
+    const reader = global.HorasEPTurnosReader.createTurnosReader(turnosState);
+    const analysis = analyzeDayFromTurnos(turnosState, dateISO, profiles, allDays);
+    const history = buildPostHistory(allDays, dateISO, analysis.elementInfoMap);
+
     const scale = createEmptyDayScale(dateISO);
     if (existingScale) {
       const prev = ensureDayScaleShape(existingScale, dateISO);
@@ -737,140 +1124,104 @@
       return chosen;
     };
 
-    // Helper: privilegia elementos Femininos, depois guardas elegíveis (nunca Chefia/Escalador/Graduado/Impedido)
-    const pickPreferFemale = (pool, usedSet, postGroup, extraPred) => {
-      const fem = pickFirst(
-        pool, usedSet, postGroup,
-        (i) => isPostEligible(i) && i.mainRole === 'Feminina' && (!extraPred || extraPred(i))
-      );
-      if (fem) return fem;
-      return pickFirst(
-        pool, usedSet, postGroup,
-        (i) => isPostEligible(i) && (!extraPred || extraPred(i))
-      );
-    };
-
     // ==================== 1. CHEFIA / ADJUNTO ====================
     const usedDiurno = new Set();
     if (!analysis.isWeekend) {
-      const adjunto = pickFirst(
-        analysis.diurnoAll,
-        usedDiurno,
-        null,
-        (i) => i.mainRole === 'Chefia'
-      );
+      const adjunto = pickFirst(analysis.diurnoAll, usedDiurno, null, (i) => i.mainRole === 'Chefia');
       if (adjunto) scale.chefia.adjunto = adjunto.shortName;
     }
 
     // ==================== 2. T0 (00:00 - 08:00) ====================
+    // Prioridade estrita: 1) CCTV  2) Zona Prisional (1 el.)  3) Portaria  4) Posto 2  (extras: Portaria 2, Torre)
     const usedT0 = new Set();
-    const gradT0 = pickFirst(
-      analysis.byShift.T0,
-      usedT0,
-      null,
-      (i) => i.mainRole === 'Graduado de Serviço'
-    );
+    const gradT0 = pickFirst(analysis.byShift.T0, usedT0, null, (i) => i.mainRole === 'Graduado de Serviço');
     if (gradT0) scale.chefia.gradT0 = gradT0.shortName;
 
     const t0Pool = analysis.byShift.T0.filter((i) => !usedT0.has(i.id) && isPostEligible(i));
-    // Portaria rotativa se houver >1 elemento com perfil Portaria em T0
+    const t0Rotator = makeShiftRotator(t0Pool, history, reader, 'T0', dateISO, true);
+    const t0Template = [
+      { key: 'cctv_1', postGroup: 'CCTV', rotKey: 't0.cctv' },
+      { key: 'zp', postGroup: 'Zona Prisional', rotKey: 't0.zp' },
+      { key: 'portaria_1', postGroup: 'Portaria', rotKey: 't0.portaria' },
+      { key: 'posto2_1', postGroup: 'Posto 2', rotKey: 't0.posto2' },
+      { key: 'portaria_2', postGroup: 'Portaria', rotKey: 't0.portaria' },
+      { key: 'torre_1', postGroup: 'Torre', rotKey: 't0.torre' }
+    ];
+    const activeT0 = t0Template
+      .slice(0, t0Pool.length)
+      .map((s) => Object.assign({ assigned: null, locked: false }, s));
+
+    const t0PortSlot = activeT0.find((s) => s.key === 'portaria_1');
     const t0PortChosen = analysis.portariaRotation.t0.chosen;
-    if (t0PortChosen && !t0PortChosen.restricted.includes('Portaria') && isPostEligible(t0PortChosen)) {
-      scale.t0.portaria_1 = t0PortChosen.label;
+    if (t0PortSlot && t0PortChosen && t0Pool.some((i) => i.id === t0PortChosen.id) && !usedT0.has(t0PortChosen.id)) {
+      t0PortSlot.assigned = t0PortChosen;
+      t0PortSlot.locked = true;
       usedT0.add(t0PortChosen.id);
     }
 
-    // Privilegiar Femininas em CCTV -> Posto 2 -> Portaria -> Torre
-    const t0Pick = (post) =>
-      pickFirst(t0Pool, usedT0, post, (i) => i.mainRole === 'Feminina') ||
-      pickFirst(t0Pool, usedT0, post, (i) => i.mainRole !== 'Motorista') ||
-      pickFirst(t0Pool, usedT0, post);
+    assignFemininasRotated(
+      t0Pool,
+      activeT0,
+      ['cctv_1', 'portaria_1', 'posto2_1', 'portaria_2', 'torre_1'],
+      usedT0,
+      t0Rotator,
+      history,
+      true
+    );
 
-    const t0Cctv = t0Pick('CCTV');
-    if (t0Cctv) scale.t0.cctv_1 = t0Cctv.label;
+    activeT0.forEach((slot) => {
+      if (!slot.assigned) {
+        slot.assigned = t0Rotator.pick(t0Pool, usedT0, slot.postGroup, slot.rotKey);
+      }
+    });
+    resolveEmptyRestrictedSlots(activeT0, t0Pool, usedT0, true);
 
-    // Se ainda houver Feminina disponível, privilegiar Posto 2 / Portaria / Torre antes da ZP
-    const t0FemPosto2 = pickFirst(t0Pool, usedT0, 'Posto 2', (i) => i.mainRole === 'Feminina');
-    if (t0FemPosto2) scale.t0.posto2_1 = t0FemPosto2.label;
-
-    if (!scale.t0.portaria_1) {
-      const t0FemPort = pickFirst(t0Pool, usedT0, 'Portaria', (i) => i.mainRole === 'Feminina');
-      if (t0FemPort) scale.t0.portaria_1 = t0FemPort.label;
-    }
-
-    const t0Piso = pickFirst(t0Pool, usedT0, 'Zona Prisional', (i) => i.mainRole !== 'Motorista') ||
-      pickFirst(t0Pool, usedT0, 'Zona Prisional');
-    if (t0Piso) {
-      scale.t0.piso1_1 = t0Piso.label;
-      scale.t0.piso2_1 = t0Piso.label;
-    }
-
-    if (!scale.t0.portaria_1) {
-      const t0Port1 = t0Pick('Portaria');
-      if (t0Port1) scale.t0.portaria_1 = t0Port1.label;
-    }
-    if (!scale.t0.posto2_1) {
-      const t0Posto2 = t0Pick('Posto 2');
-      if (t0Posto2) scale.t0.posto2_1 = t0Posto2.label;
-    }
-    const t0Port2 = t0Pick('Portaria');
-    if (t0Port2) scale.t0.portaria_2 = t0Port2.label;
-    const t0Torre = t0Pick('Torre');
-    if (t0Torre) scale.t0.torre_1 = t0Torre.label;
+    activeT0.forEach((slot) => {
+      if (!slot.assigned) return;
+      if (slot.key === 'zp') {
+        scale.t0.piso1_1 = slot.assigned.label;
+        scale.t0.piso2_1 = slot.assigned.label;
+      } else {
+        scale.t0[slot.key] = slot.assigned.label;
+      }
+    });
 
     // ==================== 3. BLOCO DIURNO (T1 + T2 + DIURNO) ====================
-    const gradT1 = pickFirst(
-      analysis.byShift.T1,
-      usedDiurno,
-      null,
-      (i) => i.mainRole === 'Graduado de Serviço'
-    );
+    const gradT1 = pickFirst(analysis.byShift.T1, usedDiurno, null, (i) => i.mainRole === 'Graduado de Serviço');
     if (gradT1) scale.chefia.gradT1 = gradT1.shortName;
 
-    const gradT2 = pickFirst(
-      analysis.byShift.T2,
-      usedDiurno,
-      null,
-      (i) => i.mainRole === 'Graduado de Serviço'
-    );
+    const gradT2 = pickFirst(analysis.byShift.T2, usedDiurno, null, (i) => i.mainRole === 'Graduado de Serviço');
     if (gradT2) scale.chefia.gradT2 = gradT2.shortName;
 
-    // Chefe de Ala (apenas fora do fim de semana ou se existir)
-    const chefeAla = pickFirst(
-      analysis.diurnoAll,
-      usedDiurno,
-      null,
-      (i) => i.mainRole === 'Chefe de Ala'
-    );
+    const chefeAla = pickFirst(analysis.diurnoAll, usedDiurno, null, (i) => i.mainRole === 'Chefe de Ala');
     if (chefeAla) scale.diurno.chefeAla_1 = chefeAla.label;
 
-    // Impedidos -> Brigadas POLIS / MAN (SANT, CAM e CHO removidas)
-    const imp1 = pickFirst(analysis.diurnoAll, usedDiurno, null, (i) => i.mainRole === 'Impedido');
+    const impPool = analysis.diurnoAll.filter((i) => !usedDiurno.has(i.id) && i.mainRole === 'Impedido');
+    const impRotator = makeShiftRotator(impPool, history, reader, 'DIURNO', dateISO, false);
+    const imp1 = impRotator.pick(impPool, usedDiurno, null, 'diurno.brigada_polis');
     if (imp1) scale.diurno.brigadas.polis = imp1.label;
-    const imp2 = pickFirst(analysis.diurnoAll, usedDiurno, null, (i) => i.mainRole === 'Impedido');
+    const imp2 = impRotator.pick(impPool, usedDiurno, null, 'diurno.brigada_man');
     if (imp2) scale.diurno.brigadas.man = imp2.label;
 
-    // Contar guardas elegíveis para postos (sem Chefia, Escalador, Graduado, Impedido)
-    const eligibleDiurno = analysis.diurnoAll.filter((i) => !usedDiurno.has(i.id) && isPostEligible(i));
     const totalDiurnoCount = analysis.diurnoAll.length;
-
     let firstPisoEl = null;
     let secondPisoEl = null;
 
-    // Helper para escolher 1 ou 2 elementos para a Zona Prisional (1º/2º Piso)
-    const chooseZP = (pool, extraPortList, maxCount) => {
+    const chooseZP = (pool, extraPortList, maxCount, rotator) => {
       const hasIncomingT3 = analysis.byShift.T3.some((i) => isPostEligible(i));
+      const canP1 = (el) => !isRestrictedForPost(el, 'Zona Prisional 1º Piso', false);
+      const canP2 = (el) => !isRestrictedForPost(el, 'Zona Prisional 2º Piso', false);
       const candidates = [];
 
       (extraPortList || []).forEach((el) => {
-        if (!usedDiurno.has(el.id) && isPostEligible(el) && !el.restricted.includes('Zona Prisional')) {
+        if (!usedDiurno.has(el.id) && isPostEligible(el) && (canP1(el) || canP2(el))) {
           candidates.push({ info: el, priority: 1 });
         }
       });
 
       pool.forEach((el) => {
         if (usedDiurno.has(el.id) || !isPostEligible(el)) return;
-        if (el.restricted.includes('Zona Prisional')) return;
+        if (!canP1(el) && !canP2(el)) return;
         if (candidates.some((c) => c.info.id === el.id)) return;
 
         let prio = 5;
@@ -882,27 +1233,69 @@
         candidates.push({ info: el, priority: prio });
       });
 
-      candidates.sort((a, b) => a.priority - b.priority || a.info.scaleNum - b.info.scaleNum);
+      candidates.sort(
+        (a, b) => a.priority - b.priority || rotator.compare('diurno.zp', a.info, b.info)
+      );
+
+      if (maxCount === 1) {
+        const bothOk = candidates.find((c) => canP1(c.info) && canP2(c.info));
+        const picked = bothOk ? bothOk.info : (candidates[0] ? candidates[0].info : null);
+        if (!picked) return [];
+        usedDiurno.add(picked.id);
+        if (canP1(picked)) firstPisoEl = picked;
+        else secondPisoEl = picked;
+        return [picked];
+      }
+
+      let pair = null;
+      for (let i = 0; i < candidates.length && !pair; i++) {
+        for (let j = i + 1; j < candidates.length; j++) {
+          const a = candidates[i].info;
+          const b = candidates[j].info;
+          if ((canP1(a) && canP2(b)) || (canP1(b) && canP2(a))) {
+            pair = [a, b];
+            break;
+          }
+        }
+      }
+
+      if (pair) {
+        const [a, b] = pair;
+        const abValid = canP1(a) && canP2(b);
+        const baValid = canP1(b) && canP2(a);
+        usedDiurno.add(a.id);
+        usedDiurno.add(b.id);
+        if (abValid && baValid) {
+          if (rotator.compare('diurno.piso1', a, b) <= 0) {
+            firstPisoEl = a;
+            secondPisoEl = b;
+          } else {
+            firstPisoEl = b;
+            secondPisoEl = a;
+          }
+        } else if (abValid) {
+          firstPisoEl = a;
+          secondPisoEl = b;
+        } else {
+          firstPisoEl = b;
+          secondPisoEl = a;
+        }
+        return [firstPisoEl, secondPisoEl];
+      }
+
       const chosen = candidates.slice(0, maxCount).map((c) => c.info);
       chosen.forEach((el) => usedDiurno.add(el.id));
-
       if (chosen.length === 2) {
-        chosen.sort((a, b) => a.scaleNum - b.scaleNum);
-        const coCount = countCoincidencesPrior(
-          turnosState,
-          [chosen[0].id, chosen[1].id],
-          'DIURNO',
-          dateISO
-        );
-        const swapOrder = coCount % 2 === 1;
-        firstPisoEl = swapOrder ? chosen[1] : chosen[0];
-        secondPisoEl = swapOrder ? chosen[0] : chosen[1];
-        scale.diurno.piso1_1 = firstPisoEl.label;
-        scale.diurno.piso2_1 = secondPisoEl.label;
+        if (canP1(chosen[1]) && canP2(chosen[0])) {
+          firstPisoEl = chosen[1];
+          secondPisoEl = chosen[0];
+        } else {
+          firstPisoEl = chosen[0];
+          secondPisoEl = chosen[1];
+        }
       } else if (chosen.length === 1) {
-        firstPisoEl = chosen[0];
-        scale.diurno.piso1_1 = firstPisoEl.label;
-        scale.diurno.piso2_1 = firstPisoEl.label;
+        if (canP1(chosen[0])) firstPisoEl = chosen[0];
+        else secondPisoEl = chosen[0];
       }
       return chosen;
     };
@@ -912,208 +1305,210 @@
 
     if (analysis.isWeekend) {
       // ==================== FIM DE SEMANA ====================
-      // Ordem oficial de importância:
-      // 1) CCTV  2) Portaria  3) Posto 2  4) Visitas-Parlatório
-      // 5) 1º Piso e 2º Piso da Zona Prisional  6) Acesso  7) Pátio  8) Sacos
-      const availCount = () => eligibleDiurno.filter((i) => !usedDiurno.has(i.id)).length;
+      // Ordem oficial: CCTV -> Portaria -> 1.º e 2.º Piso (ZP) -> Parlatório -> Posto 2 -> Acesso -> Pátio -> Sacos
+      const eligibleDiurno = analysis.diurnoAll.filter((i) => !usedDiurno.has(i.id) && isPostEligible(i));
+      const diurnoRotator = makeShiftRotator(eligibleDiurno, history, reader, 'DIURNO', dateISO, false);
 
-      // Se houver elemento com função Portaria e pelo menos 2 guardas disponíveis, reservar para Portaria
-      let reservedPortEl = null;
-      if (
-        diurnoPortChosen &&
-        isPostEligible(diurnoPortChosen) &&
-        !diurnoPortChosen.restricted.includes('Portaria') &&
-        availCount() >= 2
-      ) {
-        reservedPortEl = diurnoPortChosen;
-      }
+      const fdsTemplate = [
+        { key: 'cctv_1', postGroup: 'CCTV', rotKey: 'diurno.cctv' },
+        { key: 'portaria_1', postGroup: 'Portaria', rotKey: 'diurno.portaria' },
+        { key: 'zp_1', postGroup: 'Zona Prisional 1º Piso', rotKey: 'diurno.piso1' },
+        { key: 'zp_2', postGroup: 'Zona Prisional 2º Piso', rotKey: 'diurno.piso2' },
+        { key: 'parl', postGroup: 'Visitas', rotKey: 'diurno.parl' },
+        { key: 'posto2_1', postGroup: 'Posto 2', rotKey: 'diurno.posto2' },
+        { key: 'acesso', postGroup: 'Visitas', rotKey: 'diurno.acesso' },
+        { key: 'patio_1', postGroup: 'Pátio', rotKey: 'diurno.patio' },
+        { key: 'sacos', postGroup: 'Visitas', rotKey: 'diurno.sacos' },
+        { key: 'torre_t1', postGroup: 'Torre', rotKey: 'diurno.torre' },
+        { key: 'torre_t2', postGroup: 'Torre', rotKey: 'diurno.torre' },
+        { key: 'posto3_1', postGroup: 'Posto 3', rotKey: 'diurno.posto3' },
+        { key: 'cctv_2', postGroup: 'CCTV', rotKey: 'diurno.cctv' },
+        { key: 'portaria_2', postGroup: 'Portaria', rotKey: 'diurno.portaria' }
+      ];
+      const activeFds = fdsTemplate
+        .slice(0, eligibleDiurno.length)
+        .map((s) => Object.assign({ assigned: null, locked: false }, s));
+      const fdsSlot = (k) => activeFds.find((s) => s.key === k);
 
-      // 1) CCTV (privilegia Feminina; evita reservar o elemento escolhido de Portaria se houver outro)
-      const cctvEl =
-        pickPreferFemale(eligibleDiurno, usedDiurno, 'CCTV', (i) => !reservedPortEl || i.id !== reservedPortEl.id) ||
-        pickPreferFemale(eligibleDiurno, usedDiurno, 'CCTV');
-      if (cctvEl) scale.diurno.cctv_1 = cctvEl.label;
-
-      // 2) Portaria (usa o elemento Portaria rotacionado se livre, senão privilegia Feminina)
-      if (reservedPortEl && !usedDiurno.has(reservedPortEl.id)) {
-        scale.diurno.portaria_1 = reservedPortEl.label;
-        usedDiurno.add(reservedPortEl.id);
-      } else {
-        const portEl = pickPreferFemale(eligibleDiurno, usedDiurno, 'Portaria');
-        if (portEl) scale.diurno.portaria_1 = portEl.label;
-      }
-
-      // 3) Posto 2 (privilegia Feminina)
-      const p2El = pickPreferFemale(eligibleDiurno, usedDiurno, 'Posto 2');
-      if (p2El) scale.diurno.posto2_1 = p2El.label;
-
-      // 4) Visitas — Parlatório
-      const parlEl = pickFirst(eligibleDiurno, usedDiurno, 'Visitas');
-      if (parlEl) {
-        scale.diurno.visitas.parl_m1 = parlEl.label;
-        scale.diurno.visitas.parl_m2 = parlEl.label;
-        scale.diurno.visitas.parl_t1 = parlEl.label;
-        scale.diurno.visitas.parl_t2 = parlEl.label;
-      }
-
-      // 5) 1º Piso e 2º Piso da Zona Prisional (1 guard -> ambos os pisos; 2+ -> 1 em cada com rotação)
-      const remainingBeforeZP = availCount();
-      if (remainingBeforeZP >= 1) {
-        chooseZP(eligibleDiurno, extraPortariaForZP, remainingBeforeZP >= 2 ? 2 : 1);
-      }
-
-      // 6) Visitas — Acesso
-      const acessoEl = pickFirst(eligibleDiurno, usedDiurno, 'Visitas');
-      if (acessoEl) {
-        scale.diurno.visitas.acesso_m1 = acessoEl.label;
-        scale.diurno.visitas.acesso_m2 = acessoEl.label;
-        scale.diurno.visitas.acesso_t1 = acessoEl.label;
-        scale.diurno.visitas.acesso_t2 = acessoEl.label;
-      }
-
-      // 7) Pátio
-      const patioEl = pickFirst(eligibleDiurno, usedDiurno, 'Pátio');
-      if (patioEl) scale.diurno.patio_1 = patioEl.label;
-
-      // 8) Sacos
-      const sacosEl = pickFirst(eligibleDiurno, usedDiurno, 'Visitas');
-      if (sacosEl) {
-        scale.diurno.visitas.sacos_m = sacosEl.label;
-        scale.diurno.visitas.sacos_t = sacosEl.label;
-      }
-
-      // Guardas extra no FDS (10+): Torre -> Posto 3 -> CCTV 2 -> Portaria 2
-      const t1Extra = pickPreferFemale(eligibleDiurno, usedDiurno, 'Torre');
-      if (t1Extra) scale.diurno.torre_t1 = t1Extra.label;
-      const t2Extra = pickPreferFemale(eligibleDiurno, usedDiurno, 'Torre');
-      if (t2Extra) scale.diurno.torre_t2 = t2Extra.label;
-      const p3Extra = pickFirst(eligibleDiurno, usedDiurno, 'Posto 3');
-      if (p3Extra) scale.diurno.posto3_1 = p3Extra.label;
-      const c2Extra = pickPreferFemale(eligibleDiurno, usedDiurno, 'CCTV');
-      if (c2Extra) scale.diurno.cctv_2 = c2Extra.label;
-      const port2Extra = pickPreferFemale(eligibleDiurno, usedDiurno, 'Portaria');
-      if (port2Extra) scale.diurno.portaria_2 = port2Extra.label;
-    } else {
-      // ==================== DIAS ÚTEIS ====================
-      const motorista = pickFirst(
-        analysis.diurnoAll,
-        usedDiurno,
-        null,
-        (i) => i.mainRole === 'Motorista'
-      );
-      if (motorista) scale.diurno.motoristaDia = motorista.label;
-
-      if (totalDiurnoCount > 10 && !scale.diurno.brigadas.man) {
-        const manut = pickFirst(
-          analysis.diurnoAll,
-          usedDiurno,
-          null,
-          (i) => i.mainRole === 'Manutenção'
-        );
-        if (manut) scale.diurno.brigadas.man = manut.label;
-      }
-
-      // Portaria dedicada (apenas 1 quando há >1; o(s) outro(s) vai para Escala/ZP em rotação)
-      if (
-        diurnoPortChosen &&
-        !usedDiurno.has(diurnoPortChosen.id) &&
-        isPostEligible(diurnoPortChosen) &&
-        !diurnoPortChosen.restricted.includes('Portaria')
-      ) {
-        scale.diurno.portaria_1 = diurnoPortChosen.label;
+      const fdsPortSlot = fdsSlot('portaria_1');
+      if (fdsPortSlot && diurnoPortChosen && eligibleDiurno.some((i) => i.id === diurnoPortChosen.id)) {
+        fdsPortSlot.assigned = diurnoPortChosen;
+        fdsPortSlot.locked = true;
         usedDiurno.add(diurnoPortChosen.id);
       }
 
-      // Privilegiar Femininas na ordem exata: CCTV -> Posto 2 -> Portaria -> Torre
-      const femininas = eligibleDiurno.filter(
-        (i) => !usedDiurno.has(i.id) && i.mainRole === 'Feminina'
+      assignFemininasRotated(
+        eligibleDiurno,
+        activeFds,
+        ['cctv_1', 'portaria_1', 'posto2_1', 'torre_t1', 'torre_t2', 'cctv_2', 'portaria_2'],
+        usedDiurno,
+        diurnoRotator,
+        history,
+        false
       );
-      femininas.forEach((fem) => {
-        if (usedDiurno.has(fem.id)) return;
-        if (!scale.diurno.cctv_1 && !fem.restricted.includes('CCTV')) {
-          scale.diurno.cctv_1 = fem.label;
-          usedDiurno.add(fem.id);
-        } else if (!scale.diurno.posto2_1 && !fem.restricted.includes('Posto 2')) {
-          scale.diurno.posto2_1 = fem.label;
-          usedDiurno.add(fem.id);
-        } else if (!scale.diurno.portaria_1 && !fem.restricted.includes('Portaria')) {
-          scale.diurno.portaria_1 = fem.label;
-          usedDiurno.add(fem.id);
-        } else if (!scale.diurno.torre_t1 && !fem.restricted.includes('Torre')) {
-          scale.diurno.torre_t1 = fem.label;
-          usedDiurno.add(fem.id);
-        } else if (!scale.diurno.torre_t2 && !fem.restricted.includes('Torre')) {
-          scale.diurno.torre_t2 = fem.label;
-          usedDiurno.add(fem.id);
+
+      const zpSlot1 = fdsSlot('zp_1');
+      const zpSlot2 = fdsSlot('zp_2');
+      const extraPortIds = zpSlot1 ? new Set(extraPortariaForZP.map((e) => e.id)) : new Set();
+
+      const pickFds = (slot) => {
+        if (!slot || slot.assigned) return;
+        slot.assigned =
+          diurnoRotator.pick(eligibleDiurno, usedDiurno, slot.postGroup, slot.rotKey, (i) => !extraPortIds.has(i.id)) ||
+          diurnoRotator.pick(eligibleDiurno, usedDiurno, slot.postGroup, slot.rotKey);
+      };
+
+      ['cctv_1', 'portaria_1'].forEach((k) => pickFds(fdsSlot(k)));
+
+      if (zpSlot1) {
+        const zpCount = zpSlot2 ? 2 : 1;
+        chooseZP(eligibleDiurno, extraPortariaForZP, zpCount, diurnoRotator);
+        if (zpSlot2) {
+          if (firstPisoEl) zpSlot1.assigned = firstPisoEl;
+          if (secondPisoEl) zpSlot2.assigned = secondPisoEl;
+        } else {
+          const singleZp = firstPisoEl || secondPisoEl;
+          if (singleZp) zpSlot1.assigned = singleZp;
+        }
+      }
+
+      ['parl', 'posto2_1', 'acesso', 'patio_1', 'sacos', 'torre_t1', 'torre_t2', 'posto3_1', 'cctv_2', 'portaria_2']
+        .forEach((k) => pickFds(fdsSlot(k)));
+
+      resolveEmptyRestrictedSlots(activeFds, eligibleDiurno, usedDiurno, false);
+
+      if (zpSlot1 && zpSlot2) {
+        const fdsDonors = [...activeFds].filter((s) => s !== zpSlot1 && s !== zpSlot2).reverse();
+        ensureTwoInDiurnoZP([zpSlot1, zpSlot2], fdsDonors, eligibleDiurno, usedDiurno);
+      }
+
+      activeFds.forEach((slot) => {
+        if (!slot.assigned) return;
+        const lbl = slot.assigned.label;
+        if (slot.key === 'parl') {
+          scale.diurno.visitas.parl_m1 = lbl;
+          scale.diurno.visitas.parl_m2 = lbl;
+          scale.diurno.visitas.parl_t1 = lbl;
+          scale.diurno.visitas.parl_t2 = lbl;
+        } else if (slot.key === 'acesso') {
+          scale.diurno.visitas.acesso_m1 = lbl;
+          scale.diurno.visitas.acesso_m2 = lbl;
+          scale.diurno.visitas.acesso_t1 = lbl;
+          scale.diurno.visitas.acesso_t2 = lbl;
+        } else if (slot.key === 'sacos') {
+          scale.diurno.visitas.sacos_m = lbl;
+          scale.diurno.visitas.sacos_t = lbl;
+        } else if (slot.key === 'zp_1') {
+          firstPisoEl = slot.assigned;
+          scale.diurno.piso1_1 = lbl;
+        } else if (slot.key === 'zp_2') {
+          secondPisoEl = slot.assigned;
+          scale.diurno.piso2_1 = lbl;
+        } else {
+          scale.diurno[slot.key] = lbl;
+        }
+      });
+    } else {
+      // ==================== DIAS ÚTEIS ====================
+      const motPool = analysis.diurnoAll.filter((i) => !usedDiurno.has(i.id) && i.mainRole === 'Motorista');
+      const motRotator = makeShiftRotator(motPool, history, reader, 'DIURNO', dateISO, false);
+      const motorista = motRotator.pick(motPool, usedDiurno, null, 'diurno.motorista');
+      if (motorista) scale.diurno.motoristaDia = motorista.label;
+
+      if (totalDiurnoCount > 10 && !scale.diurno.brigadas.man) {
+        const manPool = analysis.diurnoAll.filter((i) => !usedDiurno.has(i.id) && i.mainRole === 'Manutenção');
+        const manRotator = makeShiftRotator(manPool, history, reader, 'DIURNO', dateISO, false);
+        const manut = manRotator.pick(manPool, usedDiurno, null, 'diurno.brigada_man');
+        if (manut) scale.diurno.brigadas.man = manut.label;
+      }
+
+      const eligibleDiurno = analysis.diurnoAll.filter((i) => !usedDiurno.has(i.id) && isPostEligible(i));
+      const diurnoRotator = makeShiftRotator(eligibleDiurno, history, reader, 'DIURNO', dateISO, false);
+
+      const weekdaySlots = [
+        { key: 'cctv_1', postGroup: 'CCTV', rotKey: 'diurno.cctv', assigned: null, locked: false },
+        { key: 'posto2_1', postGroup: 'Posto 2', rotKey: 'diurno.posto2', assigned: null, locked: false },
+        { key: 'portaria_1', postGroup: 'Portaria', rotKey: 'diurno.portaria', assigned: null, locked: false },
+        { key: 'torre_t1', postGroup: 'Torre', rotKey: 'diurno.torre', assigned: null, locked: false },
+        { key: 'torre_t2', postGroup: 'Torre', rotKey: 'diurno.torre', assigned: null, locked: false },
+        { key: 'posto3_1', postGroup: 'Posto 3', rotKey: 'diurno.posto3', assigned: null, locked: false },
+        { key: 'cctv_2', postGroup: 'CCTV', rotKey: 'diurno.cctv', assigned: null, locked: false }
+      ];
+      const wdSlot = (k) => weekdaySlots.find((s) => s.key === k);
+
+      if (diurnoPortChosen && eligibleDiurno.some((i) => i.id === diurnoPortChosen.id) && !usedDiurno.has(diurnoPortChosen.id)) {
+        const ps = wdSlot('portaria_1');
+        ps.assigned = diurnoPortChosen;
+        ps.locked = true;
+        usedDiurno.add(diurnoPortChosen.id);
+      }
+
+      const femCount = eligibleDiurno.filter((i) => !usedDiurno.has(i.id) && i.mainRole === 'Feminina').length;
+      const femPref = femCount >= 4
+        ? ['cctv_1', 'posto2_1', 'portaria_1', 'torre_t1', 'torre_t2']
+        : ['cctv_1', 'posto2_1', 'portaria_1', 'torre_t1'];
+      assignFemininasRotated(eligibleDiurno, weekdaySlots, femPref, usedDiurno, diurnoRotator, history, false);
+      if (femCount < 4) {
+        assignFemininasRotated(eligibleDiurno, weekdaySlots, ['torre_t2'], usedDiurno, diurnoRotator, history, false);
+      }
+
+      chooseZP(eligibleDiurno, extraPortariaForZP, 2, diurnoRotator);
+
+      ['portaria_1', 'cctv_1', 'posto2_1', 'torre_t1', 'posto3_1', 'cctv_2'].forEach((k) => {
+        const slot = wdSlot(k);
+        if (slot && !slot.assigned) {
+          slot.assigned = diurnoRotator.pick(eligibleDiurno, usedDiurno, slot.postGroup, slot.rotKey);
         }
       });
 
-      // Zona Prisional (2 elementos: 1º e 2º Piso)
-      chooseZP(eligibleDiurno, extraPortariaForZP, 2);
+      const weekdayZpSlots = [
+        { key: 'piso1_1', postGroup: 'Zona Prisional 1º Piso', rotKey: 'diurno.piso1', assigned: firstPisoEl, locked: false },
+        { key: 'piso2_1', postGroup: 'Zona Prisional 2º Piso', rotKey: 'diurno.piso2', assigned: secondPisoEl, locked: false }
+      ];
+      resolveEmptyRestrictedSlots([...weekdayZpSlots, ...weekdaySlots], eligibleDiurno, usedDiurno, false);
 
-      // Pátio (valida restrição no elemento efetivo após rotação)
-      if (firstPisoEl && !firstPisoEl.restricted.includes('Pátio')) {
+      const wdDonorsLowestFirst = ['cctv_2', 'posto3_1', 'torre_t2', 'torre_t1', 'posto2_1', 'portaria_1', 'cctv_1']
+        .map((k) => wdSlot(k))
+        .filter(Boolean);
+      ensureTwoInDiurnoZP(weekdayZpSlots, wdDonorsLowestFirst, eligibleDiurno, usedDiurno);
+
+      firstPisoEl = weekdayZpSlots[0].assigned;
+      secondPisoEl = weekdayZpSlots[1].assigned;
+
+      if (firstPisoEl) scale.diurno.piso1_1 = firstPisoEl.label;
+      if (secondPisoEl) scale.diurno.piso2_1 = secondPisoEl.label;
+
+      if (firstPisoEl && !isRestrictedForPost(firstPisoEl, 'Pátio', false)) {
         scale.diurno.patio_1 = firstPisoEl.label;
       }
-      if (secondPisoEl && !secondPisoEl.restricted.includes('Pátio')) {
+      if (secondPisoEl && !isRestrictedForPost(secondPisoEl, 'Pátio', false)) {
         scale.diurno.patio_2 = secondPisoEl.label;
       }
-      if (totalDiurnoCount > 9 && motorista && !motorista.restricted.includes('Pátio')) {
+      if (totalDiurnoCount > 9 && motorista && !isRestrictedForPost(motorista, 'Pátio', false)) {
         scale.diurno.patio_3 = motorista.label;
       }
 
-      // Preencher restantes postos diurnos
-      const remainingDiurno = eligibleDiurno.filter((i) => !usedDiurno.has(i.id));
-      if (!scale.diurno.portaria_1) {
-        const p = pickFirst(remainingDiurno, usedDiurno, 'Portaria');
-        if (p) scale.diurno.portaria_1 = p.label;
-      }
-      if (!scale.diurno.cctv_1) {
-        const c = pickFirst(remainingDiurno, usedDiurno, 'CCTV');
-        if (c) scale.diurno.cctv_1 = c.label;
-      }
-      if (!scale.diurno.posto2_1) {
-        const p2 = pickFirst(remainingDiurno, usedDiurno, 'Posto 2');
-        if (p2) scale.diurno.posto2_1 = p2.label;
-      }
-      if (!scale.diurno.torre_t1) {
-        const t1 = pickFirst(remainingDiurno, usedDiurno, 'Torre');
-        if (t1) scale.diurno.torre_t1 = t1.label;
-      }
-      if (!scale.diurno.posto3_1) {
-        const p3 = pickFirst(remainingDiurno, usedDiurno, 'Posto 3');
-        if (p3) scale.diurno.posto3_1 = p3.label;
-      }
-      if (!scale.diurno.cctv_2) {
-        const c2 = pickFirst(remainingDiurno, usedDiurno, 'CCTV');
-        if (c2) scale.diurno.cctv_2 = c2.label;
-      }
+      weekdaySlots.forEach((slot) => {
+        if (slot.assigned) scale.diurno[slot.key] = slot.assigned.label;
+      });
     }
 
     // ==================== 4. T3 (16:00 - 00:00) ====================
     const usedT3 = new Set();
-    const gradT3 = pickFirst(
-      analysis.byShift.T3,
-      usedT3,
-      null,
-      (i) => i.mainRole === 'Graduado de Serviço'
-    );
+    const gradT3 = pickFirst(analysis.byShift.T3, usedT3, null, (i) => i.mainRole === 'Graduado de Serviço');
     if (gradT3) scale.chefia.gradT3 = gradT3.shortName;
 
-    const t3Pool = analysis.byShift.T3.filter((i) => !usedT3.has(i.id) && isPostEligible(i));
-
-    // REGRA: Se na Zona Prisional diurna estiver um elemento que acumula T1 e T3,
-    // será esse elemento a ficar no 1.º Piso e 2.º Piso do T3 (após as 19:00)!
+    let t3ZpFilledByCarryover = false;
     const zpDiurnoEls = [];
     [firstPisoEl, secondPisoEl].forEach((el) => {
       if (el && !zpDiurnoEls.some((x) => x.id === el.id)) zpDiurnoEls.push(el);
     });
+    const t3EligibleRaw = analysis.byShift.T3.filter((i) => !usedT3.has(i.id) && isPostEligible(i));
     const zpCarryoverT1T3 = zpDiurnoEls.filter(
       (el) =>
         el.hasT1 &&
         el.hasT3 &&
-        t3Pool.some((t3El) => t3El.id === el.id) &&
-        !el.restricted.includes('Zona Prisional')
+        t3EligibleRaw.some((t3El) => t3El.id === el.id)
     );
 
     if (zpCarryoverT1T3.length >= 1) {
@@ -1123,56 +1518,68 @@
       scale.t3.piso2_1 = c2.label;
       usedT3.add(c1.id);
       if (c2.id !== c1.id) usedT3.add(c2.id);
+      t3ZpFilledByCarryover = true;
     }
 
-    // Portaria rotativa se houver >1 elemento com perfil Portaria em T3
+    const t3Pool = analysis.byShift.T3.filter((i) => !usedT3.has(i.id) && isPostEligible(i));
+    const t3Rotator = makeShiftRotator(t3Pool, history, reader, 'T3', dateISO, true);
+    const t3Template = t3ZpFilledByCarryover
+      ? [
+          { key: 'cctv_1', postGroup: 'CCTV', rotKey: 't3.cctv' },
+          { key: 'portaria_1', postGroup: 'Portaria', rotKey: 't3.portaria' },
+          { key: 'posto2_1', postGroup: 'Posto 2', rotKey: 't3.posto2' },
+          { key: 'portaria_2', postGroup: 'Portaria', rotKey: 't3.portaria' },
+          { key: 'torre_1', postGroup: 'Torre', rotKey: 't3.torre' }
+        ]
+      : [
+          { key: 'cctv_1', postGroup: 'CCTV', rotKey: 't3.cctv' },
+          { key: 'zp', postGroup: 'Zona Prisional', rotKey: 't3.zp' },
+          { key: 'portaria_1', postGroup: 'Portaria', rotKey: 't3.portaria' },
+          { key: 'posto2_1', postGroup: 'Posto 2', rotKey: 't3.posto2' },
+          { key: 'portaria_2', postGroup: 'Portaria', rotKey: 't3.portaria' },
+          { key: 'torre_1', postGroup: 'Torre', rotKey: 't3.torre' }
+        ];
+    const activeT3 = t3Template
+      .slice(0, t3Pool.length)
+      .map((s) => Object.assign({ assigned: null, locked: false }, s));
+
+    const t3PortSlot = activeT3.find((s) => s.key === 'portaria_1');
     const t3PortCandidates = [
       analysis.portariaRotation.t3.chosen,
       ...analysis.portariaRotation.t3.extras
-    ].filter((el) => el && !usedT3.has(el.id) && isPostEligible(el) && !el.restricted.includes('Portaria'));
-    if (t3PortCandidates.length > 0) {
-      scale.t3.portaria_1 = t3PortCandidates[0].label;
+    ].filter((el) => el && !usedT3.has(el.id) && t3Pool.some((p) => p.id === el.id));
+    if (t3PortSlot && t3PortCandidates.length > 0) {
+      t3PortSlot.assigned = t3PortCandidates[0];
+      t3PortSlot.locked = true;
       usedT3.add(t3PortCandidates[0].id);
     }
 
-    const t3Pick = (post) =>
-      pickFirst(t3Pool, usedT3, post, (i) => i.mainRole === 'Feminina') ||
-      pickFirst(t3Pool, usedT3, post, (i) => i.mainRole !== 'Motorista') ||
-      pickFirst(t3Pool, usedT3, post);
+    assignFemininasRotated(
+      t3Pool,
+      activeT3,
+      ['cctv_1', 'portaria_1', 'posto2_1', 'portaria_2', 'torre_1'],
+      usedT3,
+      t3Rotator,
+      history,
+      true
+    );
 
-    const t3Cctv = t3Pick('CCTV');
-    if (t3Cctv) scale.t3.cctv_1 = t3Cctv.label;
-
-    const t3FemPosto2 = pickFirst(t3Pool, usedT3, 'Posto 2', (i) => i.mainRole === 'Feminina');
-    if (t3FemPosto2) scale.t3.posto2_1 = t3FemPosto2.label;
-
-    if (!scale.t3.portaria_1) {
-      const t3FemPort = pickFirst(t3Pool, usedT3, 'Portaria', (i) => i.mainRole === 'Feminina');
-      if (t3FemPort) scale.t3.portaria_1 = t3FemPort.label;
-    }
-
-    if (!scale.t3.piso1_1) {
-      const t3Piso =
-        pickFirst(t3Pool, usedT3, 'Zona Prisional', (i) => i.mainRole !== 'Motorista') ||
-        pickFirst(t3Pool, usedT3, 'Zona Prisional');
-      if (t3Piso) {
-        scale.t3.piso1_1 = t3Piso.label;
-        scale.t3.piso2_1 = t3Piso.label;
+    activeT3.forEach((slot) => {
+      if (!slot.assigned) {
+        slot.assigned = t3Rotator.pick(t3Pool, usedT3, slot.postGroup, slot.rotKey);
       }
-    }
+    });
+    resolveEmptyRestrictedSlots(activeT3, t3Pool, usedT3, true);
 
-    if (!scale.t3.portaria_1) {
-      const t3Port1 = t3Pick('Portaria');
-      if (t3Port1) scale.t3.portaria_1 = t3Port1.label;
-    }
-    if (!scale.t3.posto2_1) {
-      const t3Posto2 = t3Pick('Posto 2');
-      if (t3Posto2) scale.t3.posto2_1 = t3Posto2.label;
-    }
-    const t3Port2 = t3Pick('Portaria');
-    if (t3Port2) scale.t3.portaria_2 = t3Port2.label;
-    const t3Torre = t3Pick('Torre');
-    if (t3Torre) scale.t3.torre_1 = t3Torre.label;
+    activeT3.forEach((slot) => {
+      if (!slot.assigned) return;
+      if (slot.key === 'zp') {
+        scale.t3.piso1_1 = slot.assigned.label;
+        scale.t3.piso2_1 = slot.assigned.label;
+      } else {
+        scale.t3[slot.key] = slot.assigned.label;
+      }
+    });
 
     // Sincronizar campos iniciais dos 3 Relatórios dos Graduados sem apagar notas já preenchidas
     scale.relatorios.T0 = syncReportFromScale(scale.relatorios.T0, 'T0', scale, analysis, false);
@@ -1183,13 +1590,191 @@
   }
 
   /**
-   * Valida todos os slots atribuídos, devolve avisos e caminhos com restrição violada.
-   * Chefia, Escalador e Graduado de Serviço não geram aviso de "sem posto".
+   * Devolve a lista efetiva de elementos da Folha de Chamada (T0, DIURNO ou T3),
+   * já com substituições e linhas extra aplicadas, partilhada com os Relatórios dos Graduados.
+   */
+  function getEffectiveChamadaList(scale, analysis, shiftOrChamadaKey) {
+    const key = shiftOrChamadaKey === 'T1T2' ? 'DIURNO' : shiftOrChamadaKey;
+    const baseList = key === 'T0'
+      ? ((analysis && analysis.byShift && analysis.byShift.T0) || [])
+      : (key === 'T3'
+        ? ((analysis && analysis.byShift && analysis.byShift.T3) || [])
+        : ((analysis && analysis.diurnoAll) || []));
+
+    const s = ensureDayScaleShape(scale, analysis ? analysis.dateISO : '');
+    const meta = s.chamada[key] || { overrides: {}, extraRows: [] };
+    const overrides = meta.overrides || {};
+    const extraRows = Array.isArray(meta.extraRows) ? meta.extraRows : [];
+    const elMap = (analysis && analysis.elementInfoMap) || {};
+
+    const result = baseList.map((info) => {
+      const origId = String(info.id);
+      const ov = overrides[origId];
+      const defaultTurnos = info.codes.join(' + ');
+
+      if (ov && typeof ov === 'object') {
+        const repInfo = ov.elementId ? elMap[String(ov.elementId)] : null;
+        const hasCustomPerson = Boolean(
+          ov.elementId ||
+          String(ov.label || '').trim() !== '' ||
+          String(ov.name || '').trim() !== ''
+        );
+        const label = hasCustomPerson
+          ? (String(ov.label || '').trim() !== '' ? String(ov.label).trim() : (repInfo ? repInfo.label : ''))
+          : info.label;
+        const name = hasCustomPerson
+          ? (String(ov.name || '').trim() !== '' ? String(ov.name).trim() : (repInfo ? repInfo.el.name : ''))
+          : info.el.name;
+        const turnosText = ov.turnos !== undefined && ov.turnos !== null && String(ov.turnos).trim() !== ''
+          ? String(ov.turnos).trim()
+          : defaultTurnos;
+        const personChanged = Boolean(
+          (ov.elementId && String(ov.elementId) !== origId) ||
+          (!ov.elementId && hasCustomPerson && (label !== info.label || name !== info.el.name))
+        );
+
+        return {
+          rowType: 'scheduled',
+          origId,
+          origLabel: info.label,
+          origName: info.el.name,
+          hasOverride: true,
+          isReplaced: personChanged,
+          defaultTurnos,
+          elementId: ov.elementId ? String(ov.elementId) : '',
+          label,
+          name,
+          turnosText
+        };
+      }
+
+      return {
+        rowType: 'scheduled',
+        origId,
+        origLabel: info.label,
+        origName: info.el.name,
+        hasOverride: false,
+        isReplaced: false,
+        defaultTurnos,
+        elementId: origId,
+        label: info.label,
+        name: info.el.name,
+        turnosText: defaultTurnos
+      };
+    });
+
+    extraRows.forEach((row, idx) => {
+      const repInfo = row.elementId ? elMap[String(row.elementId)] : null;
+      result.push({
+        rowType: 'extra',
+        extraIdx: idx,
+        origId: null,
+        origLabel: '',
+        origName: '',
+        hasOverride: false,
+        isReplaced: false,
+        defaultTurnos: '',
+        elementId: String(row.elementId || ''),
+        label: String(row.label || (repInfo ? repInfo.label : '')),
+        name: String(row.name || (repInfo ? repInfo.el.name : '')),
+        turnosText: String(row.turnos || '')
+      });
+    });
+
+    return result;
+  }
+
+  const MULTI_POST_GROUPS = {
+    T0: [
+      { path: 'chefia.gradT0', group: 'Graduado T0' },
+      { path: 't0.piso1_1', group: 'Zona Prisional' },
+      { path: 't0.piso1_2', group: 'Zona Prisional' },
+      { path: 't0.piso2_1', group: 'Zona Prisional' },
+      { path: 't0.piso2_2', group: 'Zona Prisional' },
+      { path: 't0.posto2_1', group: 'Posto 2' },
+      { path: 't0.posto2_2', group: 'Posto 2' },
+      { path: 't0.portaria_1', group: 'Portaria' },
+      { path: 't0.portaria_2', group: 'Portaria' },
+      { path: 't0.cctv_1', group: 'CCTV' },
+      { path: 't0.torre_1', group: 'Torre' }
+    ],
+    DIURNO: [
+      { path: 'chefia.adjunto', group: 'Adjunto' },
+      { path: 'chefia.gradT1', group: 'Graduado T1' },
+      { path: 'chefia.gradT2', group: 'Graduado T2' },
+      { path: 'diurno.chefeAla_1', group: 'Chefe de Ala' },
+      { path: 'diurno.chefeAla_2', group: 'Chefe de Ala' },
+      { path: 'diurno.piso1_1', group: 'Zona Prisional 1.º Piso' },
+      { path: 'diurno.piso1_2', group: 'Zona Prisional 1.º Piso' },
+      { path: 'diurno.piso2_1', group: 'Zona Prisional 2.º Piso' },
+      { path: 'diurno.piso2_2', group: 'Zona Prisional 2.º Piso' },
+      { path: 'diurno.patio_1', group: 'Pátio' },
+      { path: 'diurno.patio_2', group: 'Pátio' },
+      { path: 'diurno.patio_3', group: 'Pátio' },
+      { path: 'diurno.motoristaDia', group: 'Motorista Dia' },
+      { path: 'diurno.cctv_1', group: 'CCTV' },
+      { path: 'diurno.cctv_2', group: 'CCTV' },
+      { path: 'diurno.posto2_1', group: 'Posto 2' },
+      { path: 'diurno.posto2_2', group: 'Posto 2' },
+      { path: 'diurno.posto3_1', group: 'Posto 3' },
+      { path: 'diurno.posto3_2', group: 'Posto 3' },
+      { path: 'diurno.portaria_1', group: 'Portaria' },
+      { path: 'diurno.portaria_2', group: 'Portaria' },
+      { path: 'diurno.portaria_3', group: 'Portaria' },
+      { path: 'diurno.torre_t1', group: 'Torre 1.º T' },
+      { path: 'diurno.torre_t2', group: 'Torre 2.º T' },
+      { path: 'diurno.brigadas.man', group: 'Brigada MAN' },
+      { path: 'diurno.brigadas.polis', group: 'Brigada POLIS' },
+      { path: 'diurno.visitas.acesso_m1', group: 'Visitas (Acesso)' },
+      { path: 'diurno.visitas.acesso_m2', group: 'Visitas (Acesso)' },
+      { path: 'diurno.visitas.acesso_t1', group: 'Visitas (Acesso)' },
+      { path: 'diurno.visitas.acesso_t2', group: 'Visitas (Acesso)' },
+      { path: 'diurno.visitas.parl_m1', group: 'Visitas (Parlatório)' },
+      { path: 'diurno.visitas.parl_m2', group: 'Visitas (Parlatório)' },
+      { path: 'diurno.visitas.parl_t1', group: 'Visitas (Parlatório)' },
+      { path: 'diurno.visitas.parl_t2', group: 'Visitas (Parlatório)' },
+      { path: 'diurno.visitas.sacos_m', group: 'Sacos' },
+      { path: 'diurno.visitas.sacos_t', group: 'Sacos' },
+      { path: 'diurno.rendicoes.portaria_12', group: 'Rendição Portaria 12h' },
+      { path: 'diurno.rendicoes.portaria_13', group: 'Rendição Portaria 13h' },
+      { path: 'diurno.rendicoes.zp_12', group: 'Rendição ZP 12h' },
+      { path: 'diurno.rendicoes.zp_13', group: 'Rendição ZP 13h' },
+      { path: 'diurno.rendicoes.posto2_12', group: 'Rendição Posto 2 12h' },
+      { path: 'diurno.rendicoes.posto2_13', group: 'Rendição Posto 2 13h' },
+      { path: 'diurno.rendicoes.cctv_12', group: 'Rendição CCTV 12h' },
+      { path: 'diurno.rendicoes.cctv_13', group: 'Rendição CCTV 13h' },
+      { path: 'diurno.diligenciasSlots.d1', group: 'Diligência 1' },
+      { path: 'diurno.diligenciasSlots.d2', group: 'Diligência 2' },
+      { path: 'diurno.diligenciasSlots.d3', group: 'Diligência 3' },
+      { path: 'diurno.diligenciasSlots.d4', group: 'Diligência 4' },
+      { path: 'diurno.diligenciasSlots.d5', group: 'Diligência 5' },
+      { path: 'diurno.diligenciasSlots.d6', group: 'Diligência 6' }
+    ],
+    T3: [
+      { path: 'chefia.gradT3', group: 'Graduado T3' },
+      { path: 't3.piso1_1', group: 'Zona Prisional' },
+      { path: 't3.piso1_2', group: 'Zona Prisional' },
+      { path: 't3.piso2_1', group: 'Zona Prisional' },
+      { path: 't3.piso2_2', group: 'Zona Prisional' },
+      { path: 't3.posto2_1', group: 'Posto 2' },
+      { path: 't3.posto2_2', group: 'Posto 2' },
+      { path: 't3.portaria_1', group: 'Portaria' },
+      { path: 't3.portaria_2', group: 'Portaria' },
+      { path: 't3.cctv_1', group: 'CCTV' },
+      { path: 't3.torre_1', group: 'Torre' }
+    ]
+  };
+
+  /**
+   * Valida todos os slots atribuídos, devolve avisos, restrições (apenas Diurno/T1/T2)
+   * e elementos escalados em múltiplos postos (incluindo Diligências).
    */
   function validateDayScale(scale, analysis) {
     const s = ensureDayScaleShape(scale, analysis.dateISO);
     const warnings = [];
     const restrictedPaths = new Set();
+    const multiPost = { T0: {}, DIURNO: {}, T3: {} };
+    const multiPostPaths = new Set();
     const assigned = {
       T0: new Set(),
       DIURNO: new Set(),
@@ -1233,32 +1818,73 @@
     checkUnallocated(analysis.diurnoAll, assigned.DIURNO, 'Diurno/T1/T2');
     checkUnallocated(analysis.byShift.T3, assigned.T3, 'T3');
 
+    const elList = Object.values(analysis.elementInfoMap || {});
     const findByLabel = (val) => {
       const str = String(val || '').trim();
       if (!str) return null;
-      return Object.values(analysis.elementInfoMap).find(
-        (i) => i.label === str || i.shortName === str
-      );
+      return elList.find((i) => i.label === str) || elList.find((i) => i.shortName === str) || null;
     };
 
     const getByPath = (obj, path) =>
       path.split('.').reduce((acc, k) => (acc ? acc[k] : ''), obj) || '';
 
+    // Contagem de postos por elemento (inclui Chefia/Graduado e Diligências)
+    Object.entries(MULTI_POST_GROUPS).forEach(([blockKey, slots]) => {
+      const shiftLabel = blockKey === 'DIURNO' ? 'Diurno/T1/T2' : blockKey;
+      const byPerson = new Map();
+
+      slots.forEach(({ path, group }) => {
+        const rawVal = String(getByPath(s, path) || '').trim();
+        if (!rawVal) return;
+        const info = findByLabel(rawVal);
+        const personKey = info ? `id:${info.id}` : `raw:${rawVal}`;
+        if (!byPerson.has(personKey)) {
+          byPerson.set(personKey, {
+            info,
+            display: info ? `${info.label} (${info.shortName})` : rawVal,
+            groups: new Set(),
+            paths: []
+          });
+        }
+        const rec = byPerson.get(personKey);
+        rec.groups.add(group);
+        rec.paths.push(path);
+      });
+
+      byPerson.forEach((rec) => {
+        const postList = Array.from(rec.groups);
+        const entry = {
+          count: postList.length,
+          posts: postList,
+          display: rec.display
+        };
+        if (rec.info) {
+          multiPost[blockKey][rec.info.id] = entry;
+          multiPost[blockKey][rec.info.label] = entry;
+          multiPost[blockKey][rec.info.shortName] = entry;
+        } else {
+          multiPost[blockKey][rec.display] = entry;
+        }
+
+        if (postList.length >= 2) {
+          rec.paths.forEach((p) => multiPostPaths.add(p));
+          warnings.push({
+            type: 'multi-post',
+            shift: shiftLabel,
+            count: postList.length,
+            posts: postList,
+            text: `${shiftLabel}: ${rec.display} está escalado em ${postList.length} postos (${postList.join(', ')}).`
+          });
+        }
+      });
+    });
+
+    // Restrições: apenas no bloco Diurno/T1/T2 (em T0 e T3 não se aplicam)
     const checks = [
-      ['t0.piso1_1', 'Zona Prisional', 'T0 1º Piso'],
-      ['t0.piso1_2', 'Zona Prisional', 'T0 1º Piso (2)'],
-      ['t0.piso2_1', 'Zona Prisional', 'T0 2º Piso'],
-      ['t0.piso2_2', 'Zona Prisional', 'T0 2º Piso (2)'],
-      ['t0.posto2_1', 'Posto 2', 'T0 Posto 2'],
-      ['t0.posto2_2', 'Posto 2', 'T0 Posto 2 (2)'],
-      ['t0.portaria_1', 'Portaria', 'T0 Portaria'],
-      ['t0.portaria_2', 'Portaria', 'T0 Portaria (2)'],
-      ['t0.cctv_1', 'CCTV', 'T0 CCTV'],
-      ['t0.torre_1', 'Torre', 'T0 Torre'],
-      ['diurno.piso1_1', 'Zona Prisional', 'Diurno 1º Piso'],
-      ['diurno.piso1_2', 'Zona Prisional', 'Diurno 1º Piso (2)'],
-      ['diurno.piso2_1', 'Zona Prisional', 'Diurno 2º Piso'],
-      ['diurno.piso2_2', 'Zona Prisional', 'Diurno 2º Piso (2)'],
+      ['diurno.piso1_1', 'Zona Prisional 1º Piso', 'Diurno 1º Piso'],
+      ['diurno.piso1_2', 'Zona Prisional 1º Piso', 'Diurno 1º Piso (2)'],
+      ['diurno.piso2_1', 'Zona Prisional 2º Piso', 'Diurno 2º Piso'],
+      ['diurno.piso2_2', 'Zona Prisional 2º Piso', 'Diurno 2º Piso (2)'],
       ['diurno.patio_1', 'Pátio', 'Diurno Pátio (1)'],
       ['diurno.patio_2', 'Pátio', 'Diurno Pátio (2)'],
       ['diurno.patio_3', 'Pátio', 'Diurno Pátio (3)'],
@@ -1290,33 +1916,50 @@
       ['diurno.rendicoes.posto2_12', 'Posto 2', 'Rendição Posto 2 12h'],
       ['diurno.rendicoes.posto2_13', 'Posto 2', 'Rendição Posto 2 13h'],
       ['diurno.rendicoes.cctv_12', 'CCTV', 'Rendição CCTV 12h'],
-      ['diurno.rendicoes.cctv_13', 'CCTV', 'Rendição CCTV 13h'],
-      ['t3.piso1_1', 'Zona Prisional', 'T3 1º Piso'],
-      ['t3.piso1_2', 'Zona Prisional', 'T3 1º Piso (2)'],
-      ['t3.piso2_1', 'Zona Prisional', 'T3 2º Piso'],
-      ['t3.piso2_2', 'Zona Prisional', 'T3 2º Piso (2)'],
-      ['t3.posto2_1', 'Posto 2', 'T3 Posto 2'],
-      ['t3.posto2_2', 'Posto 2', 'T3 Posto 2 (2)'],
-      ['t3.portaria_1', 'Portaria', 'T3 Portaria'],
-      ['t3.portaria_2', 'Portaria', 'T3 Portaria (2)'],
-      ['t3.cctv_1', 'CCTV', 'T3 CCTV'],
-      ['t3.torre_1', 'Torre', 'T3 Torre']
+      ['diurno.rendicoes.cctv_13', 'CCTV', 'Rendição CCTV 13h']
     ];
 
     checks.forEach(([path, postGroup, labelText]) => {
       const val = getByPath(s, path);
       const info = findByLabel(val);
-      if (info && info.restricted.includes(postGroup)) {
+      if (info && isRestrictedForPost(info, postGroup, false)) {
+        const matchedRule = info.restricted.includes(postGroup) ? postGroup : 'Zona Prisional';
         restrictedPaths.add(path);
         warnings.push({
           type: 'restriction',
           path,
-          text: `Restrição: ${info.label} (${info.shortName}) está em ${labelText}, mas tem restrição para "${postGroup}".`
+          text: `Restrição: ${info.label} (${info.shortName}) está em ${labelText}, mas tem restrição para "${matchedRule}".`
         });
       }
     });
 
-    return { warnings, assigned, restrictedPaths };
+    // Regra: Zona Prisional tem de ter sempre 2 elementos distintos em T1/T2 (Diurno), em dias úteis e FDS
+    const zpDistinct = new Map();
+    [s.diurno.piso1_1, s.diurno.piso1_2, s.diurno.piso2_1, s.diurno.piso2_2].forEach((val) => {
+      const raw = String(val || '').trim();
+      if (!raw) return;
+      const info = findByLabel(raw);
+      const key = info ? `id:${info.id}` : `raw:${raw}`;
+      if (!zpDistinct.has(key)) {
+        zpDistinct.set(key, info ? `${info.label} (${info.shortName})` : raw);
+      }
+    });
+    if (zpDistinct.size === 0) {
+      warnings.push({
+        type: 'zp-min',
+        shift: 'Diurno/T1/T2',
+        text: 'Diurno/T1/T2: Zona Prisional sem elementos escalados (tem de ter sempre 2 elementos distintos: 1.º e 2.º Piso).'
+      });
+    } else if (zpDistinct.size === 1) {
+      const only = Array.from(zpDistinct.values())[0];
+      warnings.push({
+        type: 'zp-min',
+        shift: 'Diurno/T1/T2',
+        text: `Diurno/T1/T2: Zona Prisional tem apenas 1 elemento distinto (${only}) — tem de ter sempre 2 elementos (1.º e 2.º Piso).`
+      });
+    }
+
+    return { warnings, assigned, restrictedPaths, multiPost, multiPostPaths };
   }
 
   global.EscalaEngine = {
@@ -1329,8 +1972,12 @@
     ensureDayScaleShape,
     ensureReportShape,
     syncReportFromScale,
+    getEffectiveChamadaList,
+    getScaleSlotsSnapshot,
+    hasScaleChanges,
     getScaleNumValue,
     isNonPostRole,
+    isRestrictedForPost,
     getWeekdayName,
     getDayTypeInfo,
     analyzeDayFromTurnos,

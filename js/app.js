@@ -1,4 +1,4 @@
-/* Escala EP v1.2.0 — Interface, Sincronização Drive, Diligências, Chamadas, Relatórios e PDF */
+/* Escala EP v1.2.4 — Interface, Sincronização Drive, Diligências, Chamadas, Relatórios e PDF */
 (function () {
   'use strict';
 
@@ -176,7 +176,7 @@
 
   function getOrCreateCurrentDayScale() {
     if (!escalaData.days[currentDate]) {
-      const { scale } = EscalaEngine.autoFillDayScale(turnosState, currentDate, escalaData.profiles);
+      const { scale } = EscalaEngine.autoFillDayScale(turnosState, currentDate, escalaData.profiles, null, escalaData.days);
       escalaData.days[currentDate] = scale;
     } else {
       escalaData.days[currentDate] = EscalaEngine.ensureDayScaleShape(escalaData.days[currentDate], currentDate);
@@ -242,21 +242,26 @@
 
   // ==================== TAB 1: ESCALA DIÁRIA ====================
   function renderEscalaTab() {
-    const analysis = EscalaEngine.analyzeDayFromTurnos(turnosState, currentDate, escalaData.profiles);
+    const analysis = EscalaEngine.analyzeDayFromTurnos(turnosState, currentDate, escalaData.profiles, escalaData.days);
     const scale = getOrCreateCurrentDayScale();
     const validation = EscalaEngine.validateDayScale(scale, analysis);
     const rp = validation.restrictedPaths;
 
     const sidebarEl = document.getElementById('sidebarShifts');
-    const renderGroup = (title, hdrClass, list, assignedSet) => {
+    const renderGroup = (title, hdrClass, list, assignedSet, mpBlockKey) => {
+      const mpMap = (validation.multiPost && validation.multiPost[mpBlockKey]) || {};
       const chips = list.length
         ? list.map((info) => {
             const isAlloc = assignedSet.has(info.label) || assignedSet.has(info.shortName);
             const isExempt = EscalaEngine.isNonPostRole(info.mainRole);
             const chipCls = isAlloc ? 'allocated' : (isExempt ? 'exempt' : 'unallocated');
             const roleBadge = info.mainRole !== 'Guarda (Geral)' ? `<span class="role-tag">${esc(info.mainRole)}</span>` : '';
+            const mp = mpMap[info.id];
+            const mpBadge = (mp && mp.count >= 2)
+              ? `<span class="multi-tag" title="${esc(mp.posts.join(', '))}">${mp.count} postos</span>`
+              : '';
             return `<span class="el-chip ${chipCls}" title="${esc(info.el.name)}${isExempt && !isAlloc ? ' (não ocupa posto por defeito)' : ''}">
-              <strong>${esc(info.label)}</strong> ${esc(info.shortName)} ${roleBadge}
+              <strong>${esc(info.label)}</strong> ${esc(info.shortName)} ${roleBadge}${mpBadge}
             </span>`;
           }).join('')
         : '<span style="color:#94a3b8;font-size:12px;">Sem elementos</span>';
@@ -267,17 +272,31 @@
     };
 
     sidebarEl.innerHTML =
-      renderGroup('T0 (00:00 - 08:00)', 'hdr-t0', analysis.byShift.T0, validation.assigned.T0) +
-      renderGroup('T1 (08:00 - 16:00)', 'hdr-t1', analysis.byShift.T1, validation.assigned.DIURNO) +
-      renderGroup('T2 (08:00 - 19:00)', 'hdr-t2', analysis.byShift.T2, validation.assigned.DIURNO) +
-      renderGroup('Diurno (Horário Rígido)', 'hdr-diurno', analysis.byShift.DIURNO, validation.assigned.DIURNO) +
-      renderGroup('T3 (16:00 - 00:00)', 'hdr-t3', analysis.byShift.T3, validation.assigned.T3);
+      renderGroup('T0 (00:00 - 08:00)', 'hdr-t0', analysis.byShift.T0, validation.assigned.T0, 'T0') +
+      renderGroup('T1 (08:00 - 16:00)', 'hdr-t1', analysis.byShift.T1, validation.assigned.DIURNO, 'DIURNO') +
+      renderGroup('T2 (08:00 - 19:00)', 'hdr-t2', analysis.byShift.T2, validation.assigned.DIURNO, 'DIURNO') +
+      renderGroup('Diurno (Horário Rígido)', 'hdr-diurno', analysis.byShift.DIURNO, validation.assigned.DIURNO, 'DIURNO') +
+      renderGroup('T3 (16:00 - 00:00)', 'hdr-t3', analysis.byShift.T3, validation.assigned.T3, 'T3');
 
     const warnBox = document.getElementById('warningsBox');
     if (validation.warnings.length > 0) {
+      const clsMap = {
+        restriction: 'warn-restr',
+        'zp-min': 'warn-restr',
+        'multi-post': 'warn-multi',
+        unallocated: 'warn-unalloc'
+      };
+      const iconMap = {
+        restriction: '🚫 ',
+        'zp-min': '🚨 ',
+        'multi-post': 'ℹ️ ',
+        unallocated: '⚠️ '
+      };
       warnBox.classList.remove('hidden');
-      warnBox.innerHTML = `<strong>⚠️ Avisos (${validation.warnings.length}):</strong><ul>` +
-        validation.warnings.map((w) => `<li>${esc(w.text)}</li>`).join('') + '</ul>';
+      warnBox.innerHTML = `<strong>⚠️ Avisos e Notas (${validation.warnings.length}):</strong><ul>` +
+        validation.warnings.map((w) =>
+          `<li class="${clsMap[w.type] || ''}">${iconMap[w.type] || ''}${esc(w.text)}</li>`
+        ).join('') + '</ul>';
     } else {
       warnBox.classList.add('hidden');
     }
@@ -384,10 +403,10 @@
           <th>Torre</th>
         </tr>
         <tr>
-          ${renderSlot(scale, 't0.piso1_1', 'T0', 'Zona Prisional', 'T0 1º Piso', rp)}
-          ${renderSlot(scale, 't0.piso1_2', 'T0', 'Zona Prisional', 'T0 1º Piso (2)', rp)}
-          ${renderSlot(scale, 't0.piso2_1', 'T0', 'Zona Prisional', 'T0 2º Piso', rp)}
-          ${renderSlot(scale, 't0.piso2_2', 'T0', 'Zona Prisional', 'T0 2º Piso (2)', rp)}
+          ${renderSlot(scale, 't0.piso1_1', 'T0', 'Zona Prisional 1º Piso', 'T0 1º Piso', rp)}
+          ${renderSlot(scale, 't0.piso1_2', 'T0', 'Zona Prisional 1º Piso', 'T0 1º Piso (2)', rp)}
+          ${renderSlot(scale, 't0.piso2_1', 'T0', 'Zona Prisional 2º Piso', 'T0 2º Piso', rp)}
+          ${renderSlot(scale, 't0.piso2_2', 'T0', 'Zona Prisional 2º Piso', 'T0 2º Piso (2)', rp)}
           ${renderSlot(scale, 't0.posto2_1', 'T0', 'Posto 2', 'T0 Posto 2', rp)}
           ${renderSlot(scale, 't0.posto2_2', 'T0', 'Posto 2', 'T0 Posto 2 (2)', rp)}
           ${renderSlot(scale, 't0.portaria_1', 'T0', 'Portaria', 'T0 Portaria', rp)}
@@ -409,10 +428,10 @@
         <tr>
           ${renderSlot(scale, 'diurno.chefeAla_1', 'DIURNO', '', 'Chefe de Ala', rp)}
           ${renderSlot(scale, 'diurno.chefeAla_2', 'DIURNO', '', 'Chefe de Ala (2)', rp)}
-          ${renderSlot(scale, 'diurno.piso1_1', 'DIURNO', 'Zona Prisional', 'Diurno 1º Piso', rp)}
-          ${renderSlot(scale, 'diurno.piso1_2', 'DIURNO', 'Zona Prisional', 'Diurno 1º Piso (2)', rp)}
-          ${renderSlot(scale, 'diurno.piso2_1', 'DIURNO', 'Zona Prisional', 'Diurno 2º Piso', rp)}
-          ${renderSlot(scale, 'diurno.piso2_2', 'DIURNO', 'Zona Prisional', 'Diurno 2º Piso (2)', rp)}
+          ${renderSlot(scale, 'diurno.piso1_1', 'DIURNO', 'Zona Prisional 1º Piso', 'Diurno 1º Piso', rp)}
+          ${renderSlot(scale, 'diurno.piso1_2', 'DIURNO', 'Zona Prisional 1º Piso', 'Diurno 1º Piso (2)', rp)}
+          ${renderSlot(scale, 'diurno.piso2_1', 'DIURNO', 'Zona Prisional 2º Piso', 'Diurno 2º Piso', rp)}
+          ${renderSlot(scale, 'diurno.piso2_2', 'DIURNO', 'Zona Prisional 2º Piso', 'Diurno 2º Piso (2)', rp)}
           ${renderSlot(scale, 'diurno.patio_1', 'DIURNO', 'Pátio', 'Pátio (1)', rp)}
           ${renderSlot(scale, 'diurno.patio_2', 'DIURNO', 'Pátio', 'Pátio (2)', rp)}
           ${renderSlot(scale, 'diurno.patio_3', 'DIURNO', 'Pátio', 'Pátio (3)', rp)}
@@ -534,10 +553,10 @@
           <th>Torre</th>
         </tr>
         <tr>
-          ${renderSlot(scale, 't3.piso1_1', 'T3', 'Zona Prisional', 'T3 1º Piso', rp)}
-          ${renderSlot(scale, 't3.piso1_2', 'T3', 'Zona Prisional', 'T3 1º Piso (2)', rp)}
-          ${renderSlot(scale, 't3.piso2_1', 'T3', 'Zona Prisional', 'T3 2º Piso', rp)}
-          ${renderSlot(scale, 't3.piso2_2', 'T3', 'Zona Prisional', 'T3 2º Piso (2)', rp)}
+          ${renderSlot(scale, 't3.piso1_1', 'T3', 'Zona Prisional 1º Piso', 'T3 1º Piso', rp)}
+          ${renderSlot(scale, 't3.piso1_2', 'T3', 'Zona Prisional 1º Piso', 'T3 1º Piso (2)', rp)}
+          ${renderSlot(scale, 't3.piso2_1', 'T3', 'Zona Prisional 2º Piso', 'T3 2º Piso', rp)}
+          ${renderSlot(scale, 't3.piso2_2', 'T3', 'Zona Prisional 2º Piso', 'T3 2º Piso (2)', rp)}
           ${renderSlot(scale, 't3.posto2_1', 'T3', 'Posto 2', 'T3 Posto 2', rp)}
           ${renderSlot(scale, 't3.posto2_2', 'T3', 'Posto 2', 'T3 Posto 2 (2)', rp)}
           ${renderSlot(scale, 't3.portaria_1', 'T3', 'Portaria', 'T3 Portaria', rp)}
@@ -583,7 +602,8 @@
           td.dataset.shift,
           td.dataset.post,
           td.dataset.title,
-          analysis
+          analysis,
+          validation
         );
       });
     });
@@ -604,7 +624,7 @@
     bindText('outrosServicosInput', (v) => { scale.diurno.outrosServicos = v; });
   }
 
-  function openSlotPicker(path, shiftKey, postGroup, title, analysis) {
+  function openSlotPicker(path, shiftKey, postGroup, title, analysis, validation) {
     document.getElementById('modalTitle').textContent = `Atribuir: ${title}`;
 
     let pool = [];
@@ -614,24 +634,42 @@
     else if (shiftKey === 'T3') pool = analysis.byShift.T3;
     else pool = analysis.diurnoAll;
 
+    const ignoreRestr = (shiftKey === 'T0' || shiftKey === 'T3');
+    const mpBlockKey = (shiftKey === 'T0' || shiftKey === 'T3') ? shiftKey : 'DIURNO';
+    const mpMap = (validation && validation.multiPost && validation.multiPost[mpBlockKey]) || {};
     const useShortName = path.startsWith('chefia.');
     const body = document.getElementById('modalBody');
+
     let html = `<div style="margin-bottom:10px;display:flex;gap:6px;">
       <input id="manualSlotInput" type="text" placeholder="Escrever manualmente (ex: 11\\14)..." style="flex:1;padding:6px 8px;border:1px solid #cbd5e1;border-radius:5px;" value="${esc(getNested(getOrCreateCurrentDayScale(), path))}" />
       <button class="btn btn-accent" id="btnManualApply">OK</button>
       <button class="btn btn-light" id="btnSlotClear">Limpar</button>
     </div>`;
 
+    if (ignoreRestr) {
+      html += `<div style="font-size:11px;color:#475569;margin-bottom:8px;">Nos turnos T0 e T3 as restrições de postos não se aplicam.</div>`;
+    }
+
     const renderItem = (info) => {
-      const restr = postGroup && info.restricted.includes(postGroup);
+      const restr = !ignoreRestr && EscalaEngine.isRestrictedForPost(info, postGroup, false);
+      const mp = mpMap[info.id];
+      const mpTxt = mp ? `Já em ${mp.count} ${mp.count === 1 ? 'posto' : 'postos'}: ${mp.posts.join(', ')}` : '';
       const valToSet = useShortName ? info.shortName : info.label;
-      return `<div class="pick-item ${restr ? 'restricted' : ''}" data-val="${esc(valToSet)}">
+      const statusColor = restr ? '#b91c1c' : (mp ? '#1d4ed8' : '#059669');
+      const statusText = restr
+        ? (mp ? `⚠️ Restrição · ${mp.count} ${mp.count === 1 ? 'posto' : 'postos'}` : '⚠️ Restrição')
+        : (mp ? `Em ${mp.count} ${mp.count === 1 ? 'posto' : 'postos'}` : 'Disponível');
+
+      return `<div class="pick-item ${restr ? 'restricted' : (mp ? 'in-post' : '')}" data-val="${esc(valToSet)}">
         <div>
-          <strong>${esc(info.label)}</strong> — ${esc(info.shortName)}
-          <span class="role-tag">${esc(info.mainRole)}</span>
+          <div>
+            <strong>${esc(info.label)}</strong> — ${esc(info.shortName)}
+            <span class="role-tag">${esc(info.mainRole)}</span>
+          </div>
+          ${mpTxt ? `<div class="pick-mp-detail">${esc(mpTxt)}</div>` : ''}
         </div>
-        <div style="font-size:11px;color:${restr ? '#b91c1c' : '#059669'};font-weight:700;">
-          ${restr ? '⚠️ Restrição' : 'Disponível'}
+        <div style="font-size:11px;color:${statusColor};font-weight:700;white-space:nowrap;text-align:right;">
+          ${esc(statusText)}
         </div>
       </div>`;
     };
@@ -655,10 +693,15 @@
 
     const applyVal = (v) => {
       const scale = getOrCreateCurrentDayScale();
-      setNested(scale, path, v);
-      scale.manualEdited = true;
-      scale.updatedAt = Date.now();
-      saveLocal(LOCAL_ESCALA_KEY, escalaData);
+      const prevVal = String(getNested(scale, path) || '').trim();
+      const nextVal = String(v || '').trim();
+      setNested(scale, path, nextVal);
+      if (nextVal !== prevVal) {
+        scale.scaleEdited = true;
+        scale.manualEdited = true;
+        scale.updatedAt = Date.now();
+        saveLocal(LOCAL_ESCALA_KEY, escalaData);
+      }
       closeModal();
       renderEscalaTab();
     };
@@ -674,6 +717,31 @@
 
   function closeModal() {
     document.getElementById('slotModal').classList.add('hidden');
+  }
+
+  function openAutoFillConfirmModal(onConfirm) {
+    document.getElementById('modalTitle').textContent = '⚠️ Alterações detetadas na escala';
+    const body = document.getElementById('modalBody');
+    body.innerHTML = `
+      <p style="margin:0 0 12px;font-size:13px;line-height:1.45;color:#1e293b;">
+        Já foram efetuadas alterações à escala deste dia além do que estava inicialmente proposto.
+        Quer executar o <strong>"Auto-Preencher"</strong>?
+      </p>
+      <p style="margin:0 0 14px;font-size:12px;color:#991b1b;background:#fef2f2;border:1px solid #fecaca;border-radius:6px;padding:8px 10px;">
+        Esta ação irá <strong>anular as alterações efetuadas nos postos da escala</strong> (incluindo os lugares de Diligências).
+        Observações, notas de Diligências/Outros Serviços, Folhas de Chamada e Relatórios já preenchidos são mantidos.
+      </p>
+      <div style="display:flex;justify-content:flex-end;gap:8px;">
+        <button type="button" class="btn btn-light" id="btnAutoFillCancel">Cancelar</button>
+        <button type="button" class="btn btn-amber" id="btnAutoFillConfirm">Sim, Auto-Preencher</button>
+      </div>
+    `;
+    document.getElementById('slotModal').classList.remove('hidden');
+    document.getElementById('btnAutoFillCancel').onclick = closeModal;
+    document.getElementById('btnAutoFillConfirm').onclick = () => {
+      closeModal();
+      onConfirm();
+    };
   }
 
   // ==================== TAB 2: PERFIS E RESTRIÇÕES ====================
@@ -733,8 +801,186 @@
   }
 
   // ==================== TAB 3: FOLHAS DE CHAMADA ====================
-  function buildChamadaCard(key, title, list, swapsList, graduadoName, scale, dateStr, dayInfo) {
-    const meta = scale.chamada[key] || { presencas: '', faltas: '', dispensado: '', obs: '' };
+  function countFilledChamadaRows(effectiveList) {
+    return effectiveList.filter(
+      (r) => String(r.label || '').trim() !== '' || String(r.name || '').trim() !== ''
+    ).length;
+  }
+
+  function refreshChamadaCounts(key, scale, analysis) {
+    const effectiveList = EscalaEngine.getEffectiveChamadaList(scale, analysis, key);
+    const total = countFilledChamadaRows(effectiveList);
+    const c1 = document.getElementById(`chamadaCount-${key}`);
+    if (c1) c1.textContent = String(total);
+    const c2 = document.getElementById(`chamadaTotEsc-${key}`);
+    if (c2) c2.innerHTML = `<strong>${total}</strong>`;
+  }
+
+  function openChamadaPicker(key, target, scale, analysis) {
+    const isReplace = target.mode === 'replace';
+    const row = target.row;
+    document.getElementById('modalTitle').textContent = isReplace
+      ? `Alterar elemento (${key}): ${row.origLabel} — ${row.origName}`
+      : `Selecionar elemento (Linha extra — ${key})`;
+
+    const baseList = key === 'T0'
+      ? analysis.byShift.T0
+      : (key === 'T3' ? analysis.byShift.T3 : analysis.diurnoAll);
+    const inShiftIds = new Set(baseList.map((i) => String(i.id)));
+    const allElements = Object.values(analysis.elementInfoMap || {}).sort(
+      (a, b) => a.scaleNum - b.scaleNum || a.label.localeCompare(b.label, 'pt-PT')
+    );
+
+    const curLabel = row.label || '';
+    const curName = row.name || '';
+    const curTurnos = row.turnosText || (isReplace ? row.defaultTurnos : (key === 'DIURNO' ? '' : key));
+
+    const body = document.getElementById('modalBody');
+    const renderPickItem = (info) => {
+      const todayBadge = info.codes.length ? info.codes.join(' + ') : 'Sem escala';
+      return `<div class="pick-item" data-el-id="${esc(info.id)}" data-search="${esc((info.label + ' ' + info.el.name + ' ' + info.shortName + ' ' + todayBadge).toLowerCase())}">
+        <div>
+          <strong>${esc(info.label)}</strong> — ${esc(info.el.name)}
+          <span class="role-tag">${esc(info.mainRole)}</span>
+        </div>
+        <div style="font-size:11px;color:#475569;font-weight:700;white-space:nowrap;">${esc(todayBadge)}</div>
+      </div>`;
+    };
+
+    const outside = allElements.filter((i) => !inShiftIds.has(String(i.id)));
+    const inside = allElements.filter((i) => inShiftIds.has(String(i.id)));
+
+    body.innerHTML = `
+      <div class="chamada-modal-form">
+        <div class="chamada-modal-row">
+          <input id="chamadaPickLabel" type="text" placeholder="Nr. Esc." style="width:76px;padding:6px 8px;border:1px solid #cbd5e1;border-radius:5px;" value="${esc(curLabel)}" />
+          <input id="chamadaPickName" type="text" placeholder="Nome (ou escreva manualmente)..." style="flex:1;padding:6px 8px;border:1px solid #cbd5e1;border-radius:5px;" value="${esc(curName)}" />
+        </div>
+        <div class="chamada-modal-row">
+          <input id="chamadaPickTurnos" type="text" placeholder="${key === 'DIURNO' ? 'Turno (ex: T1, T2, Diurno)' : 'Turno (ex: ' + esc(key) + ')'}" style="flex:1;padding:6px 8px;border:1px solid #cbd5e1;border-radius:5px;" value="${esc(curTurnos)}" />
+          <button type="button" class="btn btn-accent" id="btnChamadaPickApply">OK</button>
+          ${isReplace && row.hasOverride ? '<button type="button" class="btn btn-light" id="btnChamadaPickRevert">Repor</button>' : ''}
+          ${!isReplace ? '<button type="button" class="btn btn-light" id="btnChamadaPickClear">Limpar</button>' : ''}
+        </div>
+      </div>
+      <div style="margin-bottom:8px;">
+        <input id="chamadaPickSearch" type="text" placeholder="Pesquisar elemento por n.º, nome ou turno..." style="width:100%;padding:6px 8px;border:1px solid #cbd5e1;border-radius:5px;" />
+      </div>
+      <div id="chamadaPickList">
+        ${outside.length ? `<div class="modal-divider">Fora deste turno (Folga / Outros turnos)</div>${outside.map(renderPickItem).join('')}` : ''}
+        ${inside.length ? `<div class="modal-divider">Já escalados neste turno</div>${inside.map(renderPickItem).join('')}` : ''}
+        ${allElements.length === 0 ? '<p style="color:#64748b;font-size:13px;">Sem elementos carregados da Turnos EP.</p>' : ''}
+      </div>
+    `;
+
+    document.getElementById('slotModal').classList.remove('hidden');
+
+    const saveAndRefresh = () => {
+      scale.manualEdited = true;
+      scale.updatedAt = Date.now();
+      saveLocal(LOCAL_ESCALA_KEY, escalaData);
+      closeModal();
+      renderChamadaTab();
+    };
+
+    const searchInp = document.getElementById('chamadaPickSearch');
+    searchInp.addEventListener('input', () => {
+      const q = searchInp.value.trim().toLowerCase();
+      body.querySelectorAll('#chamadaPickList .pick-item').forEach((item) => {
+        const hay = item.dataset.search || '';
+        item.classList.toggle('hidden', Boolean(q) && !hay.includes(q));
+      });
+    });
+
+    body.querySelectorAll('#chamadaPickList .pick-item').forEach((item) => {
+      item.addEventListener('click', () => {
+        const info = analysis.elementInfoMap[item.dataset.elId];
+        if (!info) return;
+        const typedTurnos = document.getElementById('chamadaPickTurnos').value.trim();
+
+        if (isReplace) {
+          const origId = row.origId;
+          const finalTurnos = typedTurnos || row.defaultTurnos;
+          if (String(info.id) === String(origId) && finalTurnos.trim() === row.defaultTurnos.trim()) {
+            delete scale.chamada[key].overrides[origId];
+          } else {
+            scale.chamada[key].overrides[origId] = {
+              elementId: String(info.id),
+              label: info.label,
+              name: info.el.name,
+              turnos: finalTurnos
+            };
+          }
+        } else {
+          scale.chamada[key].extraRows[target.extraIdx] = {
+            elementId: String(info.id),
+            label: info.label,
+            name: info.el.name,
+            turnos: typedTurnos || (key === 'DIURNO' ? '' : key)
+          };
+        }
+        saveAndRefresh();
+      });
+    });
+
+    document.getElementById('btnChamadaPickApply').onclick = () => {
+      const lbl = document.getElementById('chamadaPickLabel').value.trim();
+      const nm = document.getElementById('chamadaPickName').value.trim();
+      const trn = document.getElementById('chamadaPickTurnos').value.trim();
+
+      if (isReplace) {
+        const origId = row.origId;
+        const matchesOrig = lbl === row.origLabel && nm === row.origName;
+        if ((!lbl && !nm && (!trn || trn === row.defaultTurnos)) || (matchesOrig && (!trn || trn === row.defaultTurnos))) {
+          delete scale.chamada[key].overrides[origId];
+        } else {
+          const keepElId = (lbl === row.label && nm === row.name) ? (row.elementId || '') : (matchesOrig ? origId : '');
+          scale.chamada[key].overrides[origId] = {
+            elementId: keepElId,
+            label: lbl,
+            name: nm,
+            turnos: trn || row.defaultTurnos
+          };
+        }
+      } else {
+        const keepElId = (lbl === row.label && nm === row.name) ? (row.elementId || '') : '';
+        scale.chamada[key].extraRows[target.extraIdx] = {
+          elementId: keepElId,
+          label: lbl,
+          name: nm,
+          turnos: trn
+        };
+      }
+      saveAndRefresh();
+    };
+
+    const revertBtn = document.getElementById('btnChamadaPickRevert');
+    if (revertBtn) {
+      revertBtn.onclick = () => {
+        delete scale.chamada[key].overrides[row.origId];
+        saveAndRefresh();
+      };
+    }
+
+    const clearBtn = document.getElementById('btnChamadaPickClear');
+    if (clearBtn) {
+      clearBtn.onclick = () => {
+        scale.chamada[key].extraRows[target.extraIdx] = {
+          elementId: '',
+          label: '',
+          name: '',
+          turnos: ''
+        };
+        saveAndRefresh();
+      };
+    }
+  }
+
+  function buildChamadaCard(key, title, swapsList, graduadoName, scale, dateStr, dayInfo, analysis) {
+    const meta = scale.chamada[key] || { presencas: '', faltas: '', dispensado: '', obs: '', overrides: {}, extraRows: [] };
+    const effectiveList = EscalaEngine.getEffectiveChamadaList(scale, analysis, key);
+    const totalCount = countFilledChamadaRows(effectiveList);
+
     const swapRows = swapsList.length
       ? swapsList.map((sw) => `
         <tr>
@@ -750,6 +996,43 @@
       ? ` — ${dayInfo.weekday} (Feriado: ${dayInfo.holidayName})`
       : (dayInfo.isWeekend ? ` — ${dayInfo.weekday} (Fim de Semana)` : ` — ${dayInfo.weekday}`);
 
+    const rowsHtml = effectiveList.length
+      ? effectiveList.map((r) => {
+          if (r.rowType === 'extra') {
+            return `
+              <tr style="height:28px;" class="chamada-extra-row">
+                <td><input type="text" class="rep-inp center bold-inp" data-chamada-extra="${esc(key)}" data-idx="${r.extraIdx}" data-field="label" placeholder="Nº" value="${esc(r.label)}" /></td>
+                <td style="text-align:left;">
+                  <div class="chamada-extra-name">
+                    <input type="text" class="rep-inp" data-chamada-extra="${esc(key)}" data-idx="${r.extraIdx}" data-field="name" placeholder="Nome do elemento..." value="${esc(r.name)}" />
+                    <button type="button" class="btn-tiny no-print" data-pick-extra="${esc(key)}" data-idx="${r.extraIdx}" title="Escolher elemento da lista">👤</button>
+                    <button type="button" class="btn-tiny btn-tiny-danger no-print" data-del-extra="${esc(key)}" data-idx="${r.extraIdx}" title="Remover linha">✕</button>
+                  </div>
+                </td>
+                <td><input type="text" class="rep-inp center" data-chamada-extra="${esc(key)}" data-idx="${r.extraIdx}" data-field="turnos" placeholder="${key === 'DIURNO' ? 'ex: T1, T2' : esc(key)}" value="${esc(r.turnosText)}" /></td>
+              </tr>`;
+          }
+
+          return `
+            <tr style="height:28px;" class="${r.isReplaced ? 'chamada-replaced-row' : ''}">
+              <td class="chamada-pick-cell" data-replace-chamada="${esc(key)}" data-orig-id="${esc(r.origId)}" title="Clique para alterar este elemento"><strong>${esc(r.label)}</strong></td>
+              <td style="text-align:left;">
+                <div class="chamada-name-wrap">
+                  <span class="chamada-name-text chamada-pick-cell" data-replace-chamada="${esc(key)}" data-orig-id="${esc(r.origId)}" title="Clique para alterar este elemento">
+                    ${esc(r.name)}
+                    ${r.isReplaced ? `<span class="replaced-tag no-print">era ${esc(r.origLabel)}</span>` : ''}
+                  </span>
+                  <span class="chamada-row-actions no-print">
+                    <button type="button" class="btn-tiny" data-replace-chamada="${esc(key)}" data-orig-id="${esc(r.origId)}" title="Substituir elemento">⇄</button>
+                    ${r.hasOverride ? `<button type="button" class="btn-tiny" data-revert-chamada="${esc(key)}" data-orig-id="${esc(r.origId)}" title="Repor elemento/turno original">↺</button>` : ''}
+                  </span>
+                </div>
+              </td>
+              <td><input type="text" class="rep-inp center" data-chamada-ov-turno="${esc(key)}" data-orig-id="${esc(r.origId)}" data-default-turno="${esc(r.defaultTurnos)}" value="${esc(r.turnosText)}" /></td>
+            </tr>`;
+        }).join('')
+      : '<tr><td colspan="3" style="color:#64748b;">Sem elementos. Clique em "+ Linha" para adicionar.</td></tr>';
+
     return `
       <div class="card chamada-sheet">
         <div class="chamada-hdr ${dayInfo.kind}">
@@ -758,20 +1041,17 @@
           <p class="chamada-date"><strong>Chamada:</strong> ${esc(dateStr)}${esc(dayExtra)}</p>
         </div>
 
+        <div class="mov-subhdr">
+          <span>Elementos de Serviço (Escalados: <strong id="chamadaCount-${esc(key)}">${totalCount}</strong>)</span>
+          <button type="button" class="btn-tiny no-print" data-add-chamada="${esc(key)}">+ Linha</button>
+        </div>
         <table class="grid-table">
           <tr>
             <th style="width:14%;">Nr. Esc.</th>
             <th style="width:62%;">Nome</th>
             <th style="width:24%;">Turnos</th>
           </tr>
-          ${list.length
-            ? list.map((i) => `<tr style="height:28px;"><td><strong>${esc(i.label)}</strong></td><td style="text-align:left;">${esc(i.el.name)}</td><td>${esc(i.codes.join(' + '))}</td></tr>`).join('')
-            : '<tr><td colspan="3">Sem elementos</td></tr>'}
-          <tr class="handwrite-row" title="Linha livre para apresentação imprevista (preencher à mão)">
-            <td>&nbsp;</td>
-            <td>&nbsp;</td>
-            <td>&nbsp;</td>
-          </tr>
+          ${rowsHtml}
         </table>
 
         <div class="chamada-obs-box">
@@ -784,7 +1064,7 @@
             <tr><th colspan="2">Totais</th></tr>
             <tr>
               <th style="text-align:left;">Escalados</th>
-              <td><strong>${list.length}</strong></td>
+              <td id="chamadaTotEsc-${esc(key)}"><strong>${totalCount}</strong></td>
             </tr>
             <tr>
               <th style="text-align:left;">Presenças</th>
@@ -820,7 +1100,7 @@
   }
 
   function renderChamadaTab() {
-    const analysis = EscalaEngine.analyzeDayFromTurnos(turnosState, currentDate, escalaData.profiles);
+    const analysis = EscalaEngine.analyzeDayFromTurnos(turnosState, currentDate, escalaData.profiles, escalaData.days);
     const scale = getOrCreateCurrentDayScale();
     const [y, m, d] = currentDate.split('-').map(Number);
     const dateStr = `${d} de ${MONTH_NAMES[m - 1]} de ${y}`;
@@ -833,17 +1113,135 @@
         <button class="btn btn-light" id="btnPrintEscalaAndChamadas">🖨️ Imprimir Escala + Chamadas</button>
       </div>
       <div class="chamada-sheets-wrap">
-        ${buildChamadaCard('T0', 'Serviço de Vigilância T0 (00:00 - 08:00)', analysis.byShift.T0, analysis.swapDetails.t0, scale.chefia.gradT0, scale, dateStr, analysis.dayInfo)}
-        ${buildChamadaCard('DIURNO', 'Serviço de Vigilância T1, T2 e Horário Rígido (08:00 - 16:00 e 08:00 - 19:00)', analysis.diurnoAll, analysis.swapDetails.diurno, gradDiurno, scale, dateStr, analysis.dayInfo)}
-        ${buildChamadaCard('T3', 'Serviço de Vigilância T3 (16:00 - 00:00)', analysis.byShift.T3, analysis.swapDetails.t3, scale.chefia.gradT3, scale, dateStr, analysis.dayInfo)}
+        ${buildChamadaCard('T0', 'Serviço de Vigilância T0 (00:00 - 08:00)', analysis.swapDetails.t0, scale.chefia.gradT0, scale, dateStr, analysis.dayInfo, analysis)}
+        ${buildChamadaCard('DIURNO', 'Serviço de Vigilância T1, T2 e Horário Rígido (08:00 - 16:00 e 08:00 - 19:00)', analysis.swapDetails.diurno, gradDiurno, scale, dateStr, analysis.dayInfo, analysis)}
+        ${buildChamadaCard('T3', 'Serviço de Vigilância T3 (16:00 - 00:00)', analysis.swapDetails.t3, scale.chefia.gradT3, scale, dateStr, analysis.dayInfo, analysis)}
       </div>
     `;
+
+    // Botão "+ Linha"
+    container.querySelectorAll('[data-add-chamada]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const k = btn.dataset.addChamada;
+        if (!Array.isArray(scale.chamada[k].extraRows)) scale.chamada[k].extraRows = [];
+        const newIdx = scale.chamada[k].extraRows.length;
+        scale.chamada[k].extraRows.push({ elementId: '', label: '', name: '', turnos: '' });
+        scale.manualEdited = true;
+        scale.updatedAt = Date.now();
+        saveLocal(LOCAL_ESCALA_KEY, escalaData);
+        renderChamadaTab();
+        const inp = document.querySelector(`input[data-chamada-extra="${k}"][data-idx="${newIdx}"][data-field="label"]`);
+        if (inp) inp.focus();
+      });
+    });
+
+    // Substituir elemento escalado
+    container.querySelectorAll('[data-replace-chamada]').forEach((el) => {
+      el.addEventListener('click', () => {
+        const k = el.dataset.replaceChamada;
+        const origId = el.dataset.origId;
+        const effectiveList = EscalaEngine.getEffectiveChamadaList(scale, analysis, k);
+        const row = effectiveList.find((r) => r.rowType === 'scheduled' && r.origId === origId);
+        if (row) openChamadaPicker(k, { mode: 'replace', row }, scale, analysis);
+      });
+    });
+
+    // Repor elemento/turno original
+    container.querySelectorAll('[data-revert-chamada]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const k = btn.dataset.revertChamada;
+        const origId = btn.dataset.origId;
+        if (scale.chamada[k].overrides) delete scale.chamada[k].overrides[origId];
+        scale.manualEdited = true;
+        scale.updatedAt = Date.now();
+        saveLocal(LOCAL_ESCALA_KEY, escalaData);
+        renderChamadaTab();
+      });
+    });
+
+    // Editar Turno diretamente numa linha escalada
+    container.querySelectorAll('input[data-chamada-ov-turno]').forEach((inp) => {
+      inp.addEventListener('input', () => {
+        const k = inp.dataset.chamadaOvTurno;
+        const origId = inp.dataset.origId;
+        const defaultTurno = inp.dataset.defaultTurno || '';
+        if (!scale.chamada[k].overrides) scale.chamada[k].overrides = {};
+        const existingOv = scale.chamada[k].overrides[origId];
+        const val = inp.value;
+
+        if (existingOv) {
+          const isSamePerson =
+            existingOv.elementId === origId ||
+            (!existingOv.elementId && !String(existingOv.label || '').trim() && !String(existingOv.name || '').trim());
+          if (isSamePerson && val.trim() === defaultTurno.trim()) {
+            delete scale.chamada[k].overrides[origId];
+          } else {
+            existingOv.turnos = val;
+          }
+        } else if (val.trim() !== defaultTurno.trim()) {
+          const origInfo = analysis.elementInfoMap[origId];
+          scale.chamada[k].overrides[origId] = {
+            elementId: origId,
+            label: origInfo ? origInfo.label : '',
+            name: origInfo ? origInfo.el.name : '',
+            turnos: val
+          };
+        }
+        scale.manualEdited = true;
+        scale.updatedAt = Date.now();
+        saveLocal(LOCAL_ESCALA_KEY, escalaData);
+      });
+    });
+
+    // Editar campos inline das linhas extra
+    container.querySelectorAll('input[data-chamada-extra]').forEach((inp) => {
+      inp.addEventListener('input', () => {
+        const k = inp.dataset.chamadaExtra;
+        const idx = Number(inp.dataset.idx);
+        const field = inp.dataset.field;
+        const row = scale.chamada[k].extraRows[idx];
+        if (!row) return;
+        row[field] = inp.value;
+        if (field === 'label' || field === 'name') {
+          row.elementId = '';
+        }
+        scale.manualEdited = true;
+        scale.updatedAt = Date.now();
+        saveLocal(LOCAL_ESCALA_KEY, escalaData);
+        refreshChamadaCounts(k, scale, analysis);
+      });
+    });
+
+    // Escolher elemento da lista numa linha extra
+    container.querySelectorAll('[data-pick-extra]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const k = btn.dataset.pickExtra;
+        const idx = Number(btn.dataset.idx);
+        const effectiveList = EscalaEngine.getEffectiveChamadaList(scale, analysis, k);
+        const row = effectiveList.find((r) => r.rowType === 'extra' && r.extraIdx === idx);
+        if (row) openChamadaPicker(k, { mode: 'extra', extraIdx: idx, row }, scale, analysis);
+      });
+    });
+
+    // Remover linha extra
+    container.querySelectorAll('[data-del-extra]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const k = btn.dataset.delExtra;
+        const idx = Number(btn.dataset.idx);
+        scale.chamada[k].extraRows.splice(idx, 1);
+        scale.manualEdited = true;
+        scale.updatedAt = Date.now();
+        saveLocal(LOCAL_ESCALA_KEY, escalaData);
+        renderChamadaTab();
+      });
+    });
 
     container.querySelectorAll('textarea[data-chamada-obs]').forEach((ta) => {
       ta.addEventListener('input', () => {
         const k = ta.dataset.chamadaObs;
         scale.chamada[k].obs = ta.value;
         scale.manualEdited = true;
+        scale.updatedAt = Date.now();
         saveLocal(LOCAL_ESCALA_KEY, escalaData);
       });
     });
@@ -853,6 +1251,7 @@
         const [k, field] = inp.dataset.chamadaStat.split('.');
         scale.chamada[k][field] = inp.value;
         scale.manualEdited = true;
+        scale.updatedAt = Date.now();
         saveLocal(LOCAL_ESCALA_KEY, escalaData);
       });
     });
@@ -913,9 +1312,11 @@
     const rep = EscalaEngine.ensureReportShape(scale.relatorios[shiftKey], shiftKey);
     scale.relatorios[shiftKey] = rep;
 
-    const list = shiftKey === 'T0'
-      ? analysis.byShift.T0
-      : (shiftKey === 'T3' ? analysis.byShift.T3 : analysis.diurnoAll);
+    const effectiveList = EscalaEngine.getEffectiveChamadaList(scale, analysis, shiftKey);
+    const list = effectiveList.filter(
+      (r) => r.rowType === 'scheduled' || String(r.label || '').trim() || String(r.name || '').trim() || String(r.turnosText || '').trim()
+    );
+    const listCount = countFilledChamadaRows(list);
     const swapsList = shiftKey === 'T0'
       ? analysis.swapDetails.t0
       : (shiftKey === 'T3' ? analysis.swapDetails.t3 : analysis.swapDetails.diurno);
@@ -1115,7 +1516,7 @@
 
           <div class="section-bar">${esc(meta.elementsTitle)}</div>
           <div class="rel-stats-row">
-            <span><strong>Serviço:</strong> ${list.length}</span>
+            <span><strong>Serviço:</strong> ${listCount}</span>
             <label><strong>Faltas:</strong> <input class="rep-stat-inp" data-rep="${shiftKey}" data-path="faltas" value="${esc(rep.faltas)}" /></label>
             ${shiftKey === 'T1T2' ? `<label><strong>Apresentações:</strong> <input class="rep-stat-inp" data-rep="${shiftKey}" data-path="apresentacoes" value="${esc(rep.apresentacoes)}" /></label>` : ''}
           </div>
@@ -1128,7 +1529,7 @@
               <th style="width:32%;">Rubrica</th>
             </tr>
             ${list.length
-              ? list.map((i) => `<tr style="height:26px;"><td><strong>${esc(i.label)}</strong></td><td style="text-align:left;">${esc(i.el.name)}</td><td>${esc(i.codes.join(' + '))}</td><td class="rubrica-cell">&nbsp;</td></tr>`).join('')
+              ? list.map((r) => `<tr style="height:26px;"><td><strong>${esc(r.label)}</strong></td><td style="text-align:left;">${esc(r.name)}</td><td>${esc(r.turnosText)}</td><td class="rubrica-cell">&nbsp;</td></tr>`).join('')
               : '<tr><td colspan="4">Sem elementos</td></tr>'}
             <tr class="handwrite-row" title="Linha livre para apresentação imprevista">
               <td>&nbsp;</td><td>&nbsp;</td><td>&nbsp;</td><td class="rubrica-cell">&nbsp;</td>
@@ -1351,7 +1752,7 @@
   }
 
   function renderRelatoriosTab() {
-    const analysis = EscalaEngine.analyzeDayFromTurnos(turnosState, currentDate, escalaData.profiles);
+    const analysis = EscalaEngine.analyzeDayFromTurnos(turnosState, currentDate, escalaData.profiles, escalaData.days);
     const scale = getOrCreateCurrentDayScale();
     const [y, m, d] = currentDate.split('-').map(Number);
     const dateStr = `${d} de ${MONTH_NAMES[m - 1]} de ${y}`;
@@ -1521,11 +1922,35 @@
 
     document.getElementById('btnAutoFill').onclick = () => {
       const existing = escalaData.days[currentDate];
-      const { scale } = EscalaEngine.autoFillDayScale(turnosState, currentDate, escalaData.profiles, existing);
-      escalaData.days[currentDate] = scale;
-      saveLocal(LOCAL_ESCALA_KEY, escalaData);
-      showToast('Escala preenchida automaticamente com base nas regras!');
-      renderAll();
+      const { scale: proposed } = EscalaEngine.autoFillDayScale(
+        turnosState,
+        currentDate,
+        escalaData.profiles,
+        existing,
+        escalaData.days
+      );
+
+      const applyProposed = () => {
+        proposed.scaleEdited = false;
+        proposed.manualEdited = Boolean(existing && existing.manualEdited);
+        proposed.updatedAt = Date.now();
+        escalaData.days[currentDate] = proposed;
+        saveLocal(LOCAL_ESCALA_KEY, escalaData);
+        showToast('Escala preenchida automaticamente com base nas regras!');
+        renderAll();
+      };
+
+      const hasExistingChanges = Boolean(
+        existing &&
+        EscalaEngine.hasScaleChanges(existing, proposed) &&
+        (existing.scaleEdited || existing.manualEdited || existing.savedOnDrive)
+      );
+
+      if (hasExistingChanges) {
+        openAutoFillConfirmModal(applyProposed);
+      } else {
+        applyProposed();
+      }
     };
 
     document.getElementById('btnPrint').onclick = () => {

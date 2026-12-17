@@ -1,4 +1,4 @@
-/* Escala EP v1.2.0 — Estilos Principais, Relatórios e Impressão A4 */
+/* Escala EP v1.2.4 — Estilos Principais, Relatórios e Impressão A4 */
 :root {
   --bg: #f1f5f9;
   --card: #ffffff;
@@ -395,6 +395,34 @@ body {
   padding: 2px;
   background: transparent;
 }
+.chamada-pick-cell { cursor: pointer; transition: background 0.12s; }
+.chamada-pick-cell:hover { background: #eff6ff; }
+.chamada-name-wrap {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+.chamada-name-text { flex: 1; min-width: 0; }
+.chamada-row-actions { display: inline-flex; align-items: center; gap: 4px; flex-shrink: 0; }
+.chamada-replaced-row { background: #fffbeb; }
+.replaced-tag {
+  font-size: 10px;
+  font-weight: 600;
+  background: #fef3c7;
+  color: #92400e;
+  border: 1px solid #f59e0b;
+  padding: 1px 5px;
+  border-radius: 4px;
+  margin-left: 4px;
+  white-space: nowrap;
+}
+.chamada-extra-name { display: flex; align-items: center; gap: 4px; }
+.chamada-extra-name .rep-inp { flex: 1; }
+.btn-tiny-danger { color: #991b1b; border-color: #fca5a5; }
+.btn-tiny-danger:hover { background: #fee2e2; }
+.chamada-modal-form { display: flex; flex-direction: column; gap: 6px; margin-bottom: 10px; }
+.chamada-modal-row { display: flex; gap: 6px; align-items: center; }
 
 /* Relatórios dos Graduados */
 .rel-toolbar {
@@ -611,6 +639,19 @@ body {
 }
 .pick-item:hover { background: #eff6ff; border-color: #93c5fd; }
 .pick-item.restricted { background: #fef2f2; border-color: #fca5a5; }
+.pick-item.in-post { background: #eff6ff; border-color: #93c5fd; }
+.pick-mp-detail { font-size: 11px; color: #1e40af; margin-top: 2px; }
+.multi-tag {
+  font-size: 10px;
+  background: #dbeafe;
+  color: #1e40af;
+  padding: 1px 5px;
+  border-radius: 4px;
+  font-weight: 700;
+}
+.warnings-box li.warn-restr { color: #991b1b; font-weight: 600; }
+.warnings-box li.warn-multi { color: #1e40af; font-weight: 600; }
+.warnings-box li.warn-unalloc { color: #92400e; }
 
 .toast {
   position: fixed;
@@ -707,4 +748,7 @@ body {
   .obs-textarea { border: 1px solid #64748b; min-height: 28px; font-size: 9px; }
   .ocorrencias-ta { min-height: 90px; }
   .stat-input, .rep-num-inp, .rep-stat-inp { border: none; background: transparent; }
+  .chamada-pick-cell { cursor: default; background: transparent !important; }
+  .chamada-replaced-row { background: transparent !important; }
+  input::placeholder, textarea::placeholder { color: transparent !important; }
 }

@@ -1552,7 +1552,7 @@
               <td><input class="rep-inp center" data-rep="${shiftKey}" data-path="grades.${idx}.num" value="${esc(g.num)}" /></td>
               <td><input class="rep-inp center" data-rep="${shiftKey}" data-path="grades.${idx}.graduado" value="${esc(g.graduado)}" /></td>
               <td class="rubrica-cell">&nbsp;</td>
-              <td><input class="rep-inp center" data-rep="${shiftKey}" data-path="grades.${idx}.hora" placeholder="hh:mm" value="${esc(g.hora)}" /></td>
+              <td><input class="rep-inp center" data-rep="${shiftKey}" data-path="grades.${idx}.hora" value="${esc(g.hora)}" /></td>
             </tr>`).join('')}
         </table>
 

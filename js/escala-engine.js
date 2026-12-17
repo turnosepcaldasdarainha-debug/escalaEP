@@ -1050,19 +1050,121 @@
 
     if (shiftKey === 'T0') {
       const s = scale.t0 || {};
-      const firstVals = [s.portaria_1, s.posto2_1, s.piso1_1, s.cctv_1];
-      for (let i = 0; i < 4; i++) {
-        rep.rotacoes[i].c0.elem = setIf(rep.rotacoes[i].c0.elem, firstVals[i] || '');
+      // Índices em rep.rotacoes: 0 = Portaria, 1 = Posto 2, 2 = Zona Pr., 3 = CCTV
+
+      // Recolhe os elementos únicos alocados no turno T0
+      const rawT0 = [s.piso1_1, s.piso2_1, s.cctv_1, s.portaria_1, s.posto2_1, s.portaria_2, s.torre_1]
+        .map((v) => String(v || '').trim())
+        .filter(Boolean);
+      const t0Elems = [];
+      rawT0.forEach((el) => {
+        if (!t0Elems.includes(el)) t0Elems.push(el);
+      });
+
+      if (t0Elems.length > 0) {
+        // Ordem de importância às 07:00 (c3): Zona Prisional (2), CCTV (3), Portaria (0), Posto 2 (1)
+        const order0700 = [2, 3, 0, 1];
+        // Prioridade nos restantes horários (03:30, 02:00, 00:00): CCTV (3), Portaria (0), Posto 2 (1), Zona Prisional (2)
+        const orderOther = [3, 0, 1, 2];
+
+        const active0700 = order0700.slice(0, Math.min(t0Elems.length, 4));
+        const activeOther = orderOther.slice(0, Math.min(t0Elems.length, 4));
+
+        // 1) Preenche c3 (07:00) com os elementos na ordem de importância
+        const assign0700 = new Map();
+        for (let i = 0; i < active0700.length; i++) {
+          const rowIdx = active0700[i];
+          const el = t0Elems[i];
+          assign0700.set(rowIdx, el);
+          rep.rotacoes[rowIdx].c3.elem = setIf(rep.rotacoes[rowIdx].c3.elem, el);
+        }
+
+        // 2) Roda os mesmos elementos para os horários 03:30 (c2), 02:00 (c1) e 00:00 (c0)
+        // com prioridade: CCTV -> Portaria -> Posto 2 -> Zona Prisional
+        const baseSeq = activeOther.map((rIdx) => assign0700.get(rIdx));
+        const len = baseSeq.length;
+        const slotKeys = ['c2', 'c1', 'c0']; // 03:30, 02:00, 00:00
+
+        slotKeys.forEach((ck, stepIdx) => {
+          const shift = stepIdx + 1;
+          for (let i = 0; i < activeOther.length; i++) {
+            const rowIdx = activeOther[i];
+            const el = baseSeq[(i + shift) % len];
+            rep.rotacoes[rowIdx][ck].elem = setIf(rep.rotacoes[rowIdx][ck].elem, el);
+          }
+        });
       }
     } else if (shiftKey === 'T3') {
       const d = scale.diurno || {};
       const t = scale.t3 || {};
-      // 16:00 começa com quem sai do diurno/T2; 19:00 assume a equipa T3
-      const h16 = [d.portaria_1, d.posto2_1, d.piso1_1, d.cctv_1];
-      const h19 = [t.portaria_1, t.posto2_1, t.piso1_1, t.cctv_1];
-      for (let i = 0; i < 4; i++) {
-        rep.rotacoes[i].c0.elem = setIf(rep.rotacoes[i].c0.elem, h16[i] || '');
-        rep.rotacoes[i].c1.elem = setIf(rep.rotacoes[i].c1.elem, h19[i] || '');
+      // Índices em rep.rotacoes: 0 = Portaria, 1 = Posto 2, 2 = Zona Pr., 3 = CCTV
+      // Colunas: c0 = 16:00, c1 = 19:00, c2 = 21:00, c3 = 23:00 (22:00 no Posto 2)
+
+      // 1. Recolher elementos únicos do T3 (priorizando quem já está na ZP do T3)
+      const rawT3 = [t.piso1_1, t.piso2_1, t.cctv_1, t.posto2_1, t.portaria_1, t.portaria_2, t.torre_1]
+        .map((v) => String(v || '').trim())
+        .filter(Boolean);
+      const t3Elems = [];
+      rawT3.forEach((el) => {
+        if (!t3Elems.includes(el)) t3Elems.push(el);
+      });
+
+      if (t3Elems.length > 0) {
+        // Verificar se existe algum elemento que esteve no T1 (Zona Prisional diurna) e também faz T3
+        const zpDiurno = [d.piso1_1, d.piso1_2, d.piso2_1, d.piso2_2]
+          .map((v) => String(v || '').trim())
+          .filter(Boolean);
+        const zpCarryover = t3Elems.find((el) => zpDiurno.includes(el));
+
+        // Quem fica na Zona Prisional às 16:00 e 19:00
+        let zpEl = zpCarryover || t3Elems[0];
+        const remaining = t3Elems.filter((el) => el !== zpEl);
+
+        // Atribuição às 16:00 (c0) e 19:00 (c1)
+        const c0 = { 0: '', 1: '', 2: zpEl, 3: '' };
+        const c1 = { 0: '', 1: '', 2: zpEl, 3: '' };
+
+        if (remaining.length >= 1) {
+          c0[3] = remaining[0]; // CCTV às 16:00
+        }
+        if (remaining.length >= 2) {
+          c0[1] = remaining[1]; // Posto 2 às 16:00
+          // Trocam entre CCTV e Posto 2 às 19:00
+          c1[3] = remaining[1];
+          c1[1] = remaining[0];
+        } else if (remaining.length === 1) {
+          // Apenas 1 elemento extra: mantém no CCTV às 19:00
+          c1[3] = remaining[0];
+        }
+        if (remaining.length >= 3) {
+          // Quarto elemento na Portaria às 16:00 e 19:00
+          c0[0] = remaining[2];
+          c1[0] = remaining[2];
+        }
+
+        // Preencher c0 (16:00) e c1 (19:00)
+        [0, 1, 2, 3].forEach((rIdx) => {
+          rep.rotacoes[rIdx].c0.elem = setIf(rep.rotacoes[rIdx].c0.elem, c0[rIdx]);
+          rep.rotacoes[rIdx].c1.elem = setIf(rep.rotacoes[rIdx].c1.elem, c1[rIdx]);
+        });
+
+        // 2. A partir das 21:00 (c2) e 23:00/22:00 (c3): rodar entre os postos
+        // Prioridade: CCTV (3), Portaria (0), Posto 2 (1), Zona Prisional (2)
+        const order2100 = [3, 0, 1, 2];
+        const active2100 = order2100.slice(0, Math.min(t3Elems.length, 4));
+        const len = active2100.length;
+
+        // Sequência base com base na posição das 19:00 (evitando repetição seguida quando possível)
+        const baseSeq = t3Elems.slice(0, len);
+
+        ['c2', 'c3'].forEach((ck, stepIdx) => {
+          const shift = stepIdx + 1;
+          for (let i = 0; i < len; i++) {
+            const rIdx = active2100[i];
+            const el = baseSeq[(i + shift) % len];
+            rep.rotacoes[rIdx][ck].elem = setIf(rep.rotacoes[rIdx][ck].elem, el);
+          }
+        });
       }
     } else if (shiftKey === 'T1T2') {
       const d = scale.diurno || {};

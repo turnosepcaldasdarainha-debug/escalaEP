@@ -1,10 +1,11 @@
-/* Escala EP v1.2.4 — Interface, Sincronização Drive, Diligências, Chamadas, Relatórios e PDF */
+/* Escala EP v1.2.5 — Interface, Login (Turnos EP), 4 Níveis de Acesso, Sincronização Drive, Diligências, Chamadas, Relatórios e PDF */
 (function () {
   'use strict';
 
   const CFG_KEY = 'escala_ep_cfg_v1';
   const LOCAL_ESCALA_KEY = 'escala_ep_data_v1';
   const LOCAL_TURNOS_KEY = 'escala_ep_turnos_cache_v1';
+  const SESSION_KEY = 'escala_ep_session_v1';
 
   const DEFAULT_EXEC_URL = 'https://script.google.com/macros/s/AKfycbyhES5vW4NKia7WdY8czF-CadZiViqZSixm0RKBe46JwwqKgPQoWurJjHHX2GfEov4pUA/exec';
   const DEFAULT_SECRET = 'k9mP2vL8xQ4nR7zT1wY6jH3';
@@ -13,6 +14,13 @@
     'JANEIRO', 'FEVEREIRO', 'MARÇO', 'ABRIL', 'MAIO', 'JUNHO',
     'JULHO', 'AGOSTO', 'SETEMBRO', 'OUTUBRO', 'NOVEMBRO', 'DEZEMBRO'
   ];
+
+  const ROLE_LABELS = {
+    '1': 'Nível 1 · Admin',
+    '1a': 'Nível 1a · Escalador',
+    '2': 'Nível 2 · Graduado',
+    '3': 'Nível 3 · Elemento'
+  };
 
   function esc(val) {
     return String(val == null ? '' : val)
@@ -24,7 +32,7 @@
 
   function extractTurnosState(raw) {
     if (!raw || typeof raw !== 'object') {
-      return { elements: [], schedules: [], swapRules: [], manualOverrides: {} };
+      return { elements: [], guests: [], schedules: [], swapRules: [], manualOverrides: {} };
     }
     const inner = (raw.extra && raw.extra.turnosEpState && typeof raw.extra.turnosEpState === 'object')
       ? raw.extra.turnosEpState
@@ -32,6 +40,7 @@
 
     return Object.assign({}, inner, {
       elements: Array.isArray(inner.elements) ? inner.elements : (Array.isArray(raw.team) ? raw.team : []),
+      guests: Array.isArray(inner.guests) ? inner.guests : (Array.isArray(raw.guests) ? raw.guests : []),
       schedules: Array.isArray(inner.schedules) ? inner.schedules : (Array.isArray(raw.schedules) ? raw.schedules : []),
       swapRules: Array.isArray(inner.swapRules) ? inner.swapRules : (Array.isArray(raw.swaps) ? raw.swaps : []),
       manualOverrides: (inner.manualOverrides && typeof inner.manualOverrides === 'object') ? inner.manualOverrides : {}
@@ -41,6 +50,7 @@
   let cfg = loadCfg();
   let turnosState = extractTurnosState(loadLocal(LOCAL_TURNOS_KEY));
   let escalaData = loadLocal(LOCAL_ESCALA_KEY) || { profiles: {}, days: {}, _updatedAt: 0 };
+  let currentUser = loadLocal(SESSION_KEY) || null;
   let currentDate = HorasEPTurnosReader.formatDateISO(new Date());
   let currentTab = 'escala';
   let currentReportShift = 'T0';
@@ -76,6 +86,7 @@
 
   function showToast(msg) {
     const el = document.getElementById('toast');
+    if (!el) return;
     el.textContent = msg;
     el.classList.remove('hidden');
     clearTimeout(el._t);
@@ -85,6 +96,172 @@
   function updateSyncStatus(txt) {
     const el = document.getElementById('syncStatusText');
     if (el) el.textContent = txt;
+  }
+
+  // ==================== AUTENTICAÇÃO E PERMISSÕES ====================
+  function normalizeRoleLevel(rawRole) {
+    const r = String(rawRole == null ? '' : rawRole).trim().toLowerCase();
+    if (r === '1' || r === 'admin' || r === 'administrador' || r === 'nivel 1' || r === 'nível 1') return '1';
+    if (r === '1a' || r === 'escalador' || r === 'chefia' || r === 'chefe' || r === 'nivel 1a' || r === 'nível 1a') return '1a';
+    if (r === '2' || r === 'graduado' || r === 'nivel 2' || r === 'nível 2') return '2';
+    return '3';
+  }
+
+  function getPermissions() {
+    const lvl = currentUser ? normalizeRoleLevel(currentUser.level) : '3';
+    return {
+      level: lvl,
+      label: ROLE_LABELS[lvl] || ROLE_LABELS['3'],
+      canEditEscala: lvl === '1' || lvl === '1a',
+      canAutoFill: lvl === '1' || lvl === '1a',
+      canViewWarnings: lvl === '1' || lvl === '1a',
+      canViewSidebar: lvl === '1' || lvl === '1a' || lvl === '2',
+      canViewProfiles: lvl === '1' || lvl === '1a',
+      canViewChamada: lvl === '1' || lvl === '1a' || lvl === '2',
+      canViewRelatorios: lvl === '1' || lvl === '1a' || lvl === '2',
+      canViewConfig: lvl === '1',
+      canEditReportsAndChamada: lvl === '1' || lvl === '1a' || lvl === '2',
+      canSaveDrive: lvl === '1' || lvl === '1a' || lvl === '2'
+    };
+  }
+
+  function getTurnosUsersList() {
+    const list = [];
+    if (Array.isArray(turnosState && turnosState.elements)) list.push(...turnosState.elements);
+    if (Array.isArray(turnosState && turnosState.guests)) list.push(...turnosState.guests);
+    return list;
+  }
+
+  function getUserStoredPassword(u) {
+    if (!u || typeof u !== 'object') return '';
+    return String(u.password ?? u.pass ?? u.pwd ?? u.senha ?? u.pin ?? u.passwordHash ?? '').trim();
+  }
+
+  function getUserStoredLevel(u) {
+    if (!u || typeof u !== 'object') return '3';
+    return normalizeRoleLevel(u.accessLevel ?? u.role ?? u.level ?? u.nivel ?? u.perfil ?? '3');
+  }
+
+  function applyPermissionsUI() {
+    const overlay = document.getElementById('loginOverlay');
+    const badge = document.getElementById('userBadge');
+    const isLogged = Boolean(currentUser && currentUser.email);
+
+    if (overlay) overlay.classList.toggle('hidden', isLogged);
+    if (!isLogged) {
+      if (badge) badge.classList.add('hidden');
+      const hint = document.getElementById('loginSyncHint');
+      if (hint) {
+        const count = getTurnosUsersList().length;
+        hint.textContent = count > 0
+          ? `${count} utilizadores sincronizados da Turnos EP`
+          : 'Sem utilizadores em cache. Clique em Atualizar Lista.';
+      }
+      return;
+    }
+
+    const perms = getPermissions();
+    if (badge) {
+      badge.classList.remove('hidden');
+      const nameEl = document.getElementById('userBadgeName');
+      if (nameEl) nameEl.textContent = currentUser.name || currentUser.email;
+      const roleEl = document.getElementById('userBadgeRole');
+      if (roleEl) {
+        roleEl.textContent = perms.label;
+        roleEl.className = `user-role-pill lvl-${perms.level}`;
+      }
+    }
+
+    const btnAutoFill = document.getElementById('btnAutoFill');
+    const btnSaveDrive = document.getElementById('btnSaveDrive');
+    const btnSaveProfiles = document.getElementById('btnSaveProfiles');
+    if (btnAutoFill) btnAutoFill.classList.toggle('hidden', !perms.canAutoFill);
+    if (btnSaveDrive) btnSaveDrive.classList.toggle('hidden', !perms.canSaveDrive);
+    if (btnSaveProfiles) btnSaveProfiles.classList.toggle('hidden', !perms.canViewProfiles);
+
+    const tabPerfisBtn = document.querySelector('.tab-btn[data-tab="perfis"]');
+    const tabChamadaBtn = document.querySelector('.tab-btn[data-tab="chamada"]');
+    const tabRelatoriosBtn = document.querySelector('.tab-btn[data-tab="relatorios"]');
+    const tabConfigBtn = document.querySelector('.tab-btn[data-tab="config"]');
+
+    if (tabPerfisBtn) tabPerfisBtn.classList.toggle('hidden', !perms.canViewProfiles);
+    if (tabChamadaBtn) tabChamadaBtn.classList.toggle('hidden', !perms.canViewChamada);
+    if (tabRelatoriosBtn) tabRelatoriosBtn.classList.toggle('hidden', !perms.canViewRelatorios);
+    if (tabConfigBtn) tabConfigBtn.classList.toggle('hidden', !perms.canViewConfig);
+
+    const sidebarEl = document.querySelector('.sidebar-panel');
+    const layoutGrid = document.querySelector('#tabEscala .layout-grid');
+    if (sidebarEl) sidebarEl.classList.toggle('hidden', !perms.canViewSidebar);
+    if (layoutGrid) layoutGrid.classList.toggle('no-sidebar', !perms.canViewSidebar);
+
+    if (!perms.canViewWarnings) {
+      const warnBox = document.getElementById('warningsBox');
+      if (warnBox) warnBox.classList.add('hidden');
+    }
+
+    document.body.classList.toggle('readonly-escala', !perms.canEditEscala);
+    document.body.classList.toggle('readonly-all', !perms.canEditReportsAndChamada);
+
+    if (
+      (currentTab === 'perfis' && !perms.canViewProfiles) ||
+      (currentTab === 'chamada' && !perms.canViewChamada) ||
+      (currentTab === 'relatorios' && !perms.canViewRelatorios) ||
+      (currentTab === 'config' && !perms.canViewConfig)
+    ) {
+      currentTab = 'escala';
+    }
+  }
+
+  async function sha256Hex(str) {
+    if (!window.crypto || !window.crypto.subtle) return str;
+    const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(str));
+    return Array.from(new Uint8Array(buf)).map((b) => b.toString(16).padStart(2, '0')).join('');
+  }
+
+  async function handleLoginSubmit(e) {
+    e.preventDefault();
+    const errEl = document.getElementById('loginError');
+    const email = document.getElementById('loginEmail').value.trim().toLowerCase();
+    const pass = document.getElementById('loginPassword').value;
+    if (errEl) errEl.classList.add('hidden');
+
+    let users = getTurnosUsersList();
+    if (users.length === 0) {
+      await syncFromDrive();
+      users = getTurnosUsersList();
+    }
+
+    const user = users.find((u) => String(u.email || '').trim().toLowerCase() === email);
+    if (!user) {
+      if (errEl) {
+        errEl.textContent = 'Email não encontrado na Turnos EP.';
+        errEl.classList.remove('hidden');
+      }
+      return;
+    }
+
+    const stored = getUserStoredPassword(user);
+    const passHash = await sha256Hex(pass);
+    const valid = stored !== '' && (pass === stored || passHash === stored.toLowerCase());
+
+    if (!valid) {
+      if (errEl) {
+        errEl.textContent = 'Palavra-passe incorreta.';
+        errEl.classList.remove('hidden');
+      }
+      return;
+    }
+
+    currentUser = {
+      id: user.id,
+      email: user.email,
+      name: user.scaleName || user.name || user.email,
+      level: getUserStoredLevel(user)
+    };
+    saveLocal(SESSION_KEY, currentUser);
+    document.getElementById('loginPassword').value = '';
+    showToast(`Bem-vindo, ${currentUser.name} (${ROLE_LABELS[currentUser.level]})`);
+    renderAll();
   }
 
   function updateNavDayBadge() {
@@ -116,6 +293,8 @@
 
   async function syncFromDrive() {
     showToast('A sincronizar com o Google Drive...');
+    const hint = document.getElementById('loginSyncHint');
+    if (hint) hint.textContent = 'A sincronizar com o Google Drive...';
     try {
       const [turnosRes, escalaRes] = await Promise.all([
         postGAS({ action: 'getAll' }),
@@ -149,10 +328,15 @@
       console.error(err);
       updateSyncStatus('Erro na sincronização (modo offline)');
       showToast('Erro ao ligar ao Drive: ' + (err.message || 'verifique a configuração'));
+      applyPermissionsUI();
     }
   }
 
   async function saveToDrive() {
+    if (!getPermissions().canSaveDrive) {
+      showToast('Sem permissão para guardar no Drive.');
+      return;
+    }
     if (escalaData.days[currentDate]) {
       escalaData.days[currentDate].savedOnDrive = true;
     }
@@ -242,44 +426,47 @@
 
   // ==================== TAB 1: ESCALA DIÁRIA ====================
   function renderEscalaTab() {
+    const perms = getPermissions();
     const analysis = EscalaEngine.analyzeDayFromTurnos(turnosState, currentDate, escalaData.profiles, escalaData.days);
     const scale = getOrCreateCurrentDayScale();
     const validation = EscalaEngine.validateDayScale(scale, analysis);
     const rp = validation.restrictedPaths;
 
     const sidebarEl = document.getElementById('sidebarShifts');
-    const renderGroup = (title, hdrClass, list, assignedSet, mpBlockKey) => {
-      const mpMap = (validation.multiPost && validation.multiPost[mpBlockKey]) || {};
-      const chips = list.length
-        ? list.map((info) => {
-            const isAlloc = assignedSet.has(info.label) || assignedSet.has(info.shortName);
-            const isExempt = EscalaEngine.isNonPostRole(info.mainRole);
-            const chipCls = isAlloc ? 'allocated' : (isExempt ? 'exempt' : 'unallocated');
-            const roleBadge = info.mainRole !== 'Guarda (Geral)' ? `<span class="role-tag">${esc(info.mainRole)}</span>` : '';
-            const mp = mpMap[info.id];
-            const mpBadge = (mp && mp.count >= 2)
-              ? `<span class="multi-tag" title="${esc(mp.posts.join(', '))}">${mp.count} postos</span>`
-              : '';
-            return `<span class="el-chip ${chipCls}" title="${esc(info.el.name)}${isExempt && !isAlloc ? ' (não ocupa posto por defeito)' : ''}">
-              <strong>${esc(info.label)}</strong> ${esc(info.shortName)} ${roleBadge}${mpBadge}
-            </span>`;
-          }).join('')
-        : '<span style="color:#94a3b8;font-size:12px;">Sem elementos</span>';
-      return `<div class="shift-group">
-        <div class="shift-group-hdr ${hdrClass}"><span>${esc(title)}</span><span>${list.length}</span></div>
-        <div class="el-chip-list">${chips}</div>
-      </div>`;
-    };
+    if (sidebarEl && perms.canViewSidebar) {
+      const renderGroup = (title, hdrClass, list, assignedSet, mpBlockKey) => {
+        const mpMap = (validation.multiPost && validation.multiPost[mpBlockKey]) || {};
+        const chips = list.length
+          ? list.map((info) => {
+              const isAlloc = assignedSet.has(info.label) || assignedSet.has(info.shortName);
+              const isExempt = EscalaEngine.isNonPostRole(info.mainRole);
+              const chipCls = isAlloc ? 'allocated' : (isExempt ? 'exempt' : 'unallocated');
+              const roleBadge = info.mainRole !== 'Guarda (Geral)' ? `<span class="role-tag">${esc(info.mainRole)}</span>` : '';
+              const mp = mpMap[info.id];
+              const mpBadge = (mp && mp.count >= 2)
+                ? `<span class="multi-tag" title="${esc(mp.posts.join(', '))}">${mp.count} postos</span>`
+                : '';
+              return `<span class="el-chip ${chipCls}" title="${esc(info.el.name)}${isExempt && !isAlloc ? ' (não ocupa posto por defeito)' : ''}">
+                <strong>${esc(info.label)}</strong> ${esc(info.shortName)} ${roleBadge}${mpBadge}
+              </span>`;
+            }).join('')
+          : '<span style="color:#94a3b8;font-size:12px;">Sem elementos</span>';
+        return `<div class="shift-group">
+          <div class="shift-group-hdr ${hdrClass}"><span>${esc(title)}</span><span>${list.length}</span></div>
+          <div class="el-chip-list">${chips}</div>
+        </div>`;
+      };
 
-    sidebarEl.innerHTML =
-      renderGroup('T0 (00:00 - 08:00)', 'hdr-t0', analysis.byShift.T0, validation.assigned.T0, 'T0') +
-      renderGroup('T1 (08:00 - 16:00)', 'hdr-t1', analysis.byShift.T1, validation.assigned.DIURNO, 'DIURNO') +
-      renderGroup('T2 (08:00 - 19:00)', 'hdr-t2', analysis.byShift.T2, validation.assigned.DIURNO, 'DIURNO') +
-      renderGroup('Diurno (Horário Rígido)', 'hdr-diurno', analysis.byShift.DIURNO, validation.assigned.DIURNO, 'DIURNO') +
-      renderGroup('T3 (16:00 - 00:00)', 'hdr-t3', analysis.byShift.T3, validation.assigned.T3, 'T3');
+      sidebarEl.innerHTML =
+        renderGroup('T0 (00:00 - 08:00)', 'hdr-t0', analysis.byShift.T0, validation.assigned.T0, 'T0') +
+        renderGroup('T1 (08:00 - 16:00)', 'hdr-t1', analysis.byShift.T1, validation.assigned.DIURNO, 'DIURNO') +
+        renderGroup('T2 (08:00 - 19:00)', 'hdr-t2', analysis.byShift.T2, validation.assigned.DIURNO, 'DIURNO') +
+        renderGroup('Diurno (Horário Rígido)', 'hdr-diurno', analysis.byShift.DIURNO, validation.assigned.DIURNO, 'DIURNO') +
+        renderGroup('T3 (16:00 - 00:00)', 'hdr-t3', analysis.byShift.T3, validation.assigned.T3, 'T3');
+    }
 
     const warnBox = document.getElementById('warningsBox');
-    if (validation.warnings.length > 0) {
+    if (perms.canViewWarnings && validation.warnings.length > 0) {
       const clsMap = {
         restriction: 'warn-restr',
         'zp-min': 'warn-restr',
@@ -297,11 +484,12 @@
         validation.warnings.map((w) =>
           `<li class="${clsMap[w.type] || ''}">${iconMap[w.type] || ''}${esc(w.text)}</li>`
         ).join('') + '</ul>';
-    } else {
+    } else if (warnBox) {
       warnBox.classList.add('hidden');
     }
 
     const sm = analysis.shiftSummary;
+    const disAttr = perms.canEditEscala ? '' : 'disabled';
     const sheetEl = document.getElementById('sheetDoc');
     sheetEl.innerHTML = `
       <div class="sheet-header">
@@ -536,9 +724,9 @@
             </tr>
           </table>
           <label for="diligenciasInput">Notas de Diligências:</label>
-          <textarea id="diligenciasInput" class="obs-textarea mini-textarea" placeholder="Notas sobre diligências do dia...">${esc(scale.diurno.diligencias || '')}</textarea>
+          <textarea id="diligenciasInput" class="obs-textarea mini-textarea" ${disAttr} placeholder="Notas sobre diligências do dia...">${esc(scale.diurno.diligencias || '')}</textarea>
           <label for="outrosServicosInput" style="margin-top:4px;">Outros Serviços:</label>
-          <textarea id="outrosServicosInput" class="obs-textarea mini-textarea" placeholder="Outros serviços atribuídos...">${esc(scale.diurno.outrosServicos || '')}</textarea>
+          <textarea id="outrosServicosInput" class="obs-textarea mini-textarea" ${disAttr} placeholder="Outros serviços atribuídos...">${esc(scale.diurno.outrosServicos || '')}</textarea>
         </div>
       </div>
 
@@ -590,38 +778,40 @@
 
       <div style="margin-top:8px;">
         <label style="font-weight:700;font-size:12px;display:block;margin-bottom:3px;" for="obsInput">Observações:</label>
-        <textarea id="obsInput" class="obs-textarea">${esc(scale.observacoes || '')}</textarea>
+        <textarea id="obsInput" class="obs-textarea" ${disAttr}>${esc(scale.observacoes || '')}</textarea>
       </div>
       <div class="sign-line">O Chefe: ______________________________________________</div>
     `;
 
-    sheetEl.querySelectorAll('.slot-cell').forEach((td) => {
-      td.addEventListener('click', () => {
-        openSlotPicker(
-          td.dataset.path,
-          td.dataset.shift,
-          td.dataset.post,
-          td.dataset.title,
-          analysis,
-          validation
-        );
+    if (perms.canEditEscala) {
+      sheetEl.querySelectorAll('.slot-cell').forEach((td) => {
+        td.addEventListener('click', () => {
+          openSlotPicker(
+            td.dataset.path,
+            td.dataset.shift,
+            td.dataset.post,
+            td.dataset.title,
+            analysis,
+            validation
+          );
+        });
       });
-    });
 
-    const bindText = (id, setter) => {
-      const el = document.getElementById(id);
-      if (!el) return;
-      el.addEventListener('input', () => {
-        setter(el.value);
-        scale.manualEdited = true;
-        scale.updatedAt = Date.now();
-        saveLocal(LOCAL_ESCALA_KEY, escalaData);
-      });
-    };
+      const bindText = (id, setter) => {
+        const el = document.getElementById(id);
+        if (!el) return;
+        el.addEventListener('input', () => {
+          setter(el.value);
+          scale.manualEdited = true;
+          scale.updatedAt = Date.now();
+          saveLocal(LOCAL_ESCALA_KEY, escalaData);
+        });
+      };
 
-    bindText('obsInput', (v) => { scale.observacoes = v; });
-    bindText('diligenciasInput', (v) => { scale.diurno.diligencias = v; });
-    bindText('outrosServicosInput', (v) => { scale.diurno.outrosServicos = v; });
+      bindText('obsInput', (v) => { scale.observacoes = v; });
+      bindText('diligenciasInput', (v) => { scale.diurno.diligencias = v; });
+      bindText('outrosServicosInput', (v) => { scale.diurno.outrosServicos = v; });
+    }
   }
 
   function openSlotPicker(path, shiftKey, postGroup, title, analysis, validation) {
@@ -1119,7 +1309,6 @@
       </div>
     `;
 
-    // Botão "+ Linha"
     container.querySelectorAll('[data-add-chamada]').forEach((btn) => {
       btn.addEventListener('click', () => {
         const k = btn.dataset.addChamada;
@@ -1135,7 +1324,6 @@
       });
     });
 
-    // Substituir elemento escalado
     container.querySelectorAll('[data-replace-chamada]').forEach((el) => {
       el.addEventListener('click', () => {
         const k = el.dataset.replaceChamada;
@@ -1146,7 +1334,6 @@
       });
     });
 
-    // Repor elemento/turno original
     container.querySelectorAll('[data-revert-chamada]').forEach((btn) => {
       btn.addEventListener('click', () => {
         const k = btn.dataset.revertChamada;
@@ -1159,7 +1346,6 @@
       });
     });
 
-    // Editar Turno diretamente numa linha escalada
     container.querySelectorAll('input[data-chamada-ov-turno]').forEach((inp) => {
       inp.addEventListener('input', () => {
         const k = inp.dataset.chamadaOvTurno;
@@ -1193,7 +1379,6 @@
       });
     });
 
-    // Editar campos inline das linhas extra
     container.querySelectorAll('input[data-chamada-extra]').forEach((inp) => {
       inp.addEventListener('input', () => {
         const k = inp.dataset.chamadaExtra;
@@ -1212,7 +1397,6 @@
       });
     });
 
-    // Escolher elemento da lista numa linha extra
     container.querySelectorAll('[data-pick-extra]').forEach((btn) => {
       btn.addEventListener('click', () => {
         const k = btn.dataset.pickExtra;
@@ -1223,7 +1407,6 @@
       });
     });
 
-    // Remover linha extra
     container.querySelectorAll('[data-del-extra]').forEach((btn) => {
       btn.addEventListener('click', () => {
         const k = btn.dataset.delExtra;
@@ -1333,7 +1516,6 @@
     const pop = rep.pop;
     const pt = computePopTotals(pop);
 
-    // Swap rows (sempre com pelo menos 5 linhas para manuscrito se necessário)
     const minSwapRows = Math.max(5, swapsList.length);
     let swapRowsHtml = '';
     for (let i = 0; i < minSwapRows; i++) {
@@ -1351,7 +1533,6 @@
       }
     }
 
-    // Bloco específico por turno (Página 1)
     let specificHtml = '';
     if (shiftKey === 'T1T2') {
       const ce = rep.casasExternas;
@@ -1757,7 +1938,6 @@
     const [y, m, d] = currentDate.split('-').map(Number);
     const dateStr = `${d} de ${MONTH_NAMES[m - 1]} de ${y}`;
 
-    // Preencher campos derivados vazios sempre que abre
     ['T0', 'T1T2', 'T3'].forEach((sk) => {
       scale.relatorios[sk] = EscalaEngine.syncReportFromScale(scale.relatorios[sk], sk, scale, analysis, false);
     });
@@ -1862,6 +2042,7 @@
   }
 
   function renderAll() {
+    applyPermissionsUI();
     document.getElementById('datePicker').value = currentDate;
     updateNavDayBadge();
 
@@ -1890,6 +2071,21 @@
   }
 
   function init() {
+    const loginForm = document.getElementById('loginForm');
+    if (loginForm) loginForm.addEventListener('submit', handleLoginSubmit);
+
+    const btnLoginSync = document.getElementById('btnLoginSync');
+    if (btnLoginSync) btnLoginSync.onclick = syncFromDrive;
+
+    const btnLogout = document.getElementById('btnLogout');
+    if (btnLogout) {
+      btnLogout.onclick = () => {
+        currentUser = null;
+        localStorage.removeItem(SESSION_KEY);
+        applyPermissionsUI();
+      };
+    }
+
     document.querySelectorAll('.tab-btn').forEach((btn) => {
       btn.addEventListener('click', () => {
         currentTab = btn.dataset.tab;
@@ -1921,6 +2117,7 @@
     document.getElementById('btnSaveProfiles').onclick = saveToDrive;
 
     document.getElementById('btnAutoFill').onclick = () => {
+      if (!getPermissions().canAutoFill) return;
       const existing = escalaData.days[currentDate];
       const { scale: proposed } = EscalaEngine.autoFillDayScale(
         turnosState,

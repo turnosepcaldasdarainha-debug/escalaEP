@@ -9,11 +9,41 @@
   <link rel="stylesheet" href="./css/app.css" />
 </head>
 <body>
+  <!-- ECRÃ DE LOGIN (PARTILHADO COM TURNOS EP) -->
+  <div id="loginOverlay" class="login-overlay">
+    <div class="login-card">
+      <div class="login-brand">
+        <img src="./LogoEPCR-192.png" alt="EPCR" />
+        <div>
+          <h2>Escala EP</h2>
+          <p>Estabelecimento Prisional de Caldas da Rainha</p>
+        </div>
+      </div>
+      <p class="login-subtitle">Entre com o mesmo email e palavra-passe da app <strong>Turnos EP</strong>.</p>
+      <form id="loginForm" autocomplete="on">
+        <div class="login-field">
+          <label for="loginEmail">Email</label>
+          <input id="loginEmail" type="email" required placeholder="nome@dgrsp.mj.pt" autocomplete="username" />
+        </div>
+        <div class="login-field">
+          <label for="loginPassword">Palavra-passe</label>
+          <input id="loginPassword" type="password" required placeholder="••••••••" autocomplete="current-password" />
+        </div>
+        <div id="loginError" class="login-error hidden"></div>
+        <button type="submit" class="btn btn-accent login-submit" id="btnLoginSubmit">Entrar</button>
+      </form>
+      <div class="login-footer">
+        <span id="loginSyncHint">A carregar utilizadores da Turnos EP...</span>
+        <button type="button" class="btn-tiny" id="btnLoginSync">🔄 Atualizar Lista</button>
+      </div>
+    </div>
+  </div>
+
   <header class="topbar">
     <div class="brand">
       <img src="./LogoEPCR-192.png" alt="EPCR" />
       <div>
-        <h1>Escala EP <span style="display:inline;font-weight:400;">v1.2.4</span></h1>
+        <h1>Escala EP <span style="display:inline;font-weight:400;">v1.2.5</span></h1>
         <span id="syncStatusText">A ligar ao Google Drive...</span>
       </div>
     </div>
@@ -30,6 +60,11 @@
       <button class="btn btn-amber" id="btnAutoFill">⚡ Auto-Preencher</button>
       <button class="btn btn-green" id="btnSaveDrive">💾 Guardar Drive</button>
       <button class="btn btn-accent" id="btnPrint">🖨️ PDF / Imprimir</button>
+      <div id="userBadge" class="user-badge hidden">
+        <span id="userBadgeName"></span>
+        <span id="userBadgeRole" class="user-role-pill"></span>
+        <button type="button" class="btn btn-logout" id="btnLogout" title="Terminar sessão">Sair</button>
+      </div>
     </div>
   </header>
 

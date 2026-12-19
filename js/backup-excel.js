@@ -440,6 +440,13 @@
     const diff = existente - aposMov;
     const totalGeral = existente + toNum(pop.noutrosEp) + toNum(pop.saidasPrecarias) + toNum(pop.hospitalizados) + toNum(pop.evadidos);
 
+    const mudancas = (rep.mudancasCela || []).filter(
+      (mc) => String(mc.nome || mc.de || mc.para || mc.motivo || '').trim()
+    );
+    const mudancasDataRows = mudancas.length
+      ? mudancas.map((mc) => [mc.nome || '', mc.de || '', mc.para || '', mc.motivo || ''])
+      : [['Sem mudanças de cela registadas', '', '', '']];
+
     const rows = [
       ['ESTABELECIMENTO PRISIONAL DE CALDAS DA RAINHA'],
       [`Relatório do Graduado de Serviço — ${subtitle}`],
@@ -460,6 +467,10 @@
       ['Casa de Saída', pop.casaSaida || '', 'Evadidos', pop.evadidos || ''],
       ['Casa Regime Aberto', pop.casaRegimeAberto || '', 'Total Geral', totalGeral],
       ['Total Existente', existente, 'Trânsitos', pop.transitos || ''],
+      [],
+      ['MUDANÇAS DE CELA'],
+      ['Nome do Recluso', 'Da Cela', 'P/ Cela', 'Motivo'],
+      ...mudancasDataRows,
       [],
       ['OCORRÊNCIAS'],
       [rep.ocorrencias || '']
@@ -495,8 +506,25 @@
     applyStyleRange(ws, 18, 2, 18, 2, S.thLeft);
     applyStyleRange(ws, 18, 3, 18, 3, S.td);
 
-    mergeAndStyle(ws, merges, 20, 0, 20, 3, S.secBar);
-    mergeAndStyle(ws, merges, 21, 0, 24, 3, S.tdLeft);
+    const mudancasBarRow = 20;
+    const mudancasHdrRow = 21;
+    mergeAndStyle(ws, merges, mudancasBarRow, 0, mudancasBarRow, 3, S.secBar);
+    applyStyleRange(ws, mudancasHdrRow, 0, mudancasHdrRow, 3, S.th);
+
+    if (mudancas.length === 0) {
+      mergeAndStyle(ws, merges, mudancasHdrRow + 1, 0, mudancasHdrRow + 1, 3, S.td);
+    } else {
+      for (let i = 0; i < mudancas.length; i++) {
+        const r = mudancasHdrRow + 1 + i;
+        applyStyleRange(ws, r, 0, r, 0, S.tdLeft);
+        applyStyleRange(ws, r, 1, r, 2, S.td);
+        applyStyleRange(ws, r, 3, r, 3, S.tdLeft);
+      }
+    }
+
+    const ocorrenciasBarRow = mudancasHdrRow + mudancasDataRows.length + 2;
+    mergeAndStyle(ws, merges, ocorrenciasBarRow, 0, ocorrenciasBarRow, 3, S.secBar);
+    mergeAndStyle(ws, merges, ocorrenciasBarRow + 1, 0, ocorrenciasBarRow + 4, 3, S.tdLeft);
     return ws;
   }
 

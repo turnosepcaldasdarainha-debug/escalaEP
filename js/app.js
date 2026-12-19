@@ -1980,7 +1980,7 @@
     return `
       <div class="rel-wrapper ${isActiveOnScreen ? '' : 'rel-screen-hidden'}" data-rel-shift="${shiftKey}">
         <!-- PÁGINA 1 -->
-        <div class="card rel-page">
+        <div class="card rel-page rel-page-1">
           <div class="rel-hdr ${di.kind}">
             <div class="rel-hdr-left">
               <h3>Estabelecimento Prisional de Caldas da Rainha</h3>
@@ -2123,7 +2123,7 @@
         </div>
 
         <!-- PÁGINA 2 -->
-        <div class="card rel-page">
+        <div class="card rel-page rel-page-2">
           <div class="rel-hdr ${di.kind}">
             <div class="rel-hdr-left">
               <h3>Estabelecimento Prisional de Caldas da Rainha</h3>
@@ -2205,9 +2205,6 @@
 
           ${alimentacaoHtml}
 
-          <div class="section-bar">Ocorrências</div>
-          <textarea class="obs-textarea ocorrencias-ta" data-rep="${shiftKey}" data-path="ocorrencias" placeholder="Registe aqui ocorrências relevantes do turno...">${esc(rep.ocorrencias || '')}</textarea>
-
           <div class="mov-subhdr" style="margin-top:8px;">
             <span><strong>Mudanças de Cela</strong></span>
             <button type="button" class="btn-tiny no-print" data-add-cela="${shiftKey}">+ Linha</button>
@@ -2227,6 +2224,9 @@
                 <td><input class="rep-inp" data-rep="${shiftKey}" data-path="mudancasCela.${i}.motivo" value="${esc(mc.motivo)}" /></td>
               </tr>`).join('')}
           </table>
+
+          <div class="section-bar" style="margin-top:8px;">Ocorrências</div>
+          <textarea class="obs-textarea ocorrencias-ta" data-rep="${shiftKey}" data-path="ocorrencias" placeholder="Registe aqui ocorrências relevantes do turno...">${esc(rep.ocorrencias || '')}</textarea>
 
           <div class="rel-footer">
             <p class="rel-place">Estabelecimento Prisional Regional de Caldas da Rainha, ${esc(dateStr)}</p>
@@ -2356,8 +2356,10 @@
         <div class="rel-actions">
           <button type="button" class="btn btn-light" id="btnSyncRelFromScale">🔄 Atualizar da Escala</button>
           <button type="button" class="btn btn-light" id="btnCopyPrevPop">📋 Copiar Efetivo Anterior</button>
-          <button type="button" class="btn btn-accent" id="btnPrintRelOne">🖨️ Imprimir este Relatório</button>
-          <button type="button" class="btn btn-light" id="btnPrintRelAll">🖨️ Imprimir os 3 Relatórios</button>
+          <button type="button" class="btn btn-accent" id="btnPrintRelP1">🖨️ Pág. 1</button>
+          <button type="button" class="btn btn-accent" id="btnPrintRelP2">🖨️ Pág. 2</button>
+          <button type="button" class="btn btn-light" id="btnPrintRelOne">🖨️ Relatório Completo</button>
+          <button type="button" class="btn btn-light" id="btnPrintRelAll">🖨️ Os 3 Relatórios</button>
         </div>
       </div>
       <div class="rel-sheets-wrap">
@@ -2644,6 +2646,8 @@
     });
 
     document.getElementById('btnCopyPrevPop').onclick = () => copyPrevPopIntoReport(currentReportShift);
+    document.getElementById('btnPrintRelP1').onclick = () => triggerPrint('relatorio-p1');
+    document.getElementById('btnPrintRelP2').onclick = () => triggerPrint('relatorio-p2');
     document.getElementById('btnPrintRelOne').onclick = () => triggerPrint('relatorio');
     document.getElementById('btnPrintRelAll').onclick = () => triggerPrint('relatorios-all');
   }
@@ -2655,7 +2659,12 @@
       renderChamadaTab();
     } else if (mode === 'chamada') {
       renderChamadaTab();
-    } else if (mode === 'relatorio' || mode === 'relatorios-all') {
+    } else if (
+      mode === 'relatorio' ||
+      mode === 'relatorio-p1' ||
+      mode === 'relatorio-p2' ||
+      mode === 'relatorios-all'
+    ) {
       renderRelatoriosTab();
     } else {
       renderEscalaTab();

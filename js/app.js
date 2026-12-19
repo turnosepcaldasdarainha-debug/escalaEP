@@ -32,19 +32,62 @@
 
   function extractTurnosState(raw) {
     if (!raw || typeof raw !== 'object') {
-      return { elements: [], guests: [], schedules: [], swapRules: [], manualOverrides: {} };
+      return { elements: [], guests: [], schedules: [], swapRules: [], manualOverrides: {}, escaladorShiftNotes: {} };
     }
     const inner = (raw.extra && raw.extra.turnosEpState && typeof raw.extra.turnosEpState === 'object')
       ? raw.extra.turnosEpState
       : raw;
+
+    const escNotes =
+      (inner.escaladorShiftNotes && typeof inner.escaladorShiftNotes === 'object')
+        ? inner.escaladorShiftNotes
+        : ((raw.escaladorShiftNotes && typeof raw.escaladorShiftNotes === 'object')
+          ? raw.escaladorShiftNotes
+          : {});
 
     return Object.assign({}, inner, {
       elements: Array.isArray(inner.elements) ? inner.elements : (Array.isArray(raw.team) ? raw.team : []),
       guests: Array.isArray(inner.guests) ? inner.guests : (Array.isArray(raw.guests) ? raw.guests : []),
       schedules: Array.isArray(inner.schedules) ? inner.schedules : (Array.isArray(raw.schedules) ? raw.schedules : []),
       swapRules: Array.isArray(inner.swapRules) ? inner.swapRules : (Array.isArray(raw.swaps) ? raw.swaps : []),
-      manualOverrides: (inner.manualOverrides && typeof inner.manualOverrides === 'object') ? inner.manualOverrides : {}
+      manualOverrides: (inner.manualOverrides && typeof inner.manualOverrides === 'object') ? inner.manualOverrides : {},
+      escaladorShiftNotes: escNotes
     });
+  }
+
+  function applyEscaladorNotesToScale(scale, dateISO) {
+    if (!scale || !dateISO) return false;
+    const notesMap = (turnosState && turnosState.escaladorShiftNotes) || {};
+    const elements = Array.isArray(turnosState && turnosState.elements) ? turnosState.elements : [];
+    const elById = new Map(elements.map((e) => [String(e.id), e]));
+
+    const lines = [];
+    Object.entries(notesMap).forEach(([key, entry]) => {
+      if (!entry || typeof entry !== 'object' || !entry.sendToEscalaEp) return;
+      const text = String(entry.text || '').trim();
+      if (!text) return;
+
+      const parts = String(key).split('|');
+      if (parts[0] !== dateISO) return;
+
+      const el = elById.get(String(parts[1] || ''));
+      const elTag = el
+        ? `${el.scaleNum ? `[${el.scaleNum}] ` : ''}${el.scaleName || el.name || ''}`.trim()
+        : (parts[1] ? `El.${parts[1]}` : '');
+      const shiftTag = parts[2] ? String(parts[2]).split('_')[0] : '';
+      const prefix = [elTag, shiftTag].filter(Boolean).join(' · ');
+      lines.push(prefix ? `${prefix}: ${text}` : text);
+    });
+
+    if (lines.length === 0) return false;
+
+    const curObs = String(scale.observacoes || '').trim();
+    const existingLines = new Set(curObs.split(/\r?\n/).map((l) => l.trim()).filter(Boolean));
+    const missing = lines.filter((l) => !existingLines.has(l.trim()));
+    if (missing.length === 0) return false;
+
+    scale.observacoes = curObs ? `${curObs}\n${missing.join('\n')}` : missing.join('\n');
+    return true;
   }
 
   let cfg = loadCfg();
@@ -370,13 +413,21 @@
   }
 
   function getOrCreateCurrentDayScale() {
+    let created = false;
     if (!escalaData.days[currentDate]) {
       const { scale } = EscalaEngine.autoFillDayScale(turnosState, currentDate, escalaData.profiles, null, escalaData.days);
       escalaData.days[currentDate] = scale;
+      created = true;
     } else {
       escalaData.days[currentDate] = EscalaEngine.ensureDayScaleShape(escalaData.days[currentDate], currentDate);
     }
-    return escalaData.days[currentDate];
+    const scale = escalaData.days[currentDate];
+    if (typeof applyEscaladorNotesToScale === 'function' && applyEscaladorNotesToScale(scale, currentDate) && !created) {
+      scale.manualEdited = true;
+      scale.updatedAt = Date.now();
+      saveLocal(LOCAL_ESCALA_KEY, escalaData);
+    }
+    return scale;
   }
 
   function getNested(obj, path) {

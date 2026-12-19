@@ -1323,27 +1323,27 @@
 
     if (analysis.isWeekend) {
       // ==================== FIM DE SEMANA (Sábado e Domingo) ====================
-      // Prioridade: 1.º Piso -> 2.º Piso -> Portaria -> CCTV -> Parlatório -> Posto 2
-      // Havendo motorista de dia ao fim de semana, pode preencher qualquer posto necessário.
+      // Ordem: 1.º Piso -> 2.º Piso -> Portaria -> CCTV -> Parlatório -> Posto 2 -> Torre -> Acesso -> Pátio -> Sacos
+      // Portaria não acumula com outro elemento, exceto se houver elemento feminino (2.º lugar da Portaria).
       const eligibleDiurno = analysis.diurnoAll.filter((i) => !usedDiurno.has(i.id) && isPostEligible(i));
       const diurnoRotator = makeShiftRotator(eligibleDiurno, history, reader, 'DIURNO', dateISO, false);
+      const hasFemininaWeekend = eligibleDiurno.some((i) => i.mainRole === 'Feminina');
 
       const fdsTemplate = [
         { key: 'zp_1', postGroup: 'Zona Prisional 1º Piso', rotKey: 'diurno.piso1' },
         { key: 'zp_2', postGroup: 'Zona Prisional 2º Piso', rotKey: 'diurno.piso2' },
         { key: 'portaria_1', postGroup: 'Portaria', rotKey: 'diurno.portaria' },
-        { key: 'portaria_2', postGroup: 'Portaria', rotKey: 'diurno.portaria' },
+        ...(hasFemininaWeekend ? [{ key: 'portaria_2', postGroup: 'Portaria', rotKey: 'diurno.portaria' }] : []),
         { key: 'cctv_1', postGroup: 'CCTV', rotKey: 'diurno.cctv' },
         { key: 'parl_m1', postGroup: 'Visitas', rotKey: 'diurno.parl' },
         { key: 'posto2_1', postGroup: 'Posto 2', rotKey: 'diurno.posto2' },
+        { key: 'torre_t1', postGroup: 'Torre', rotKey: 'diurno.torre' },
         { key: 'acesso', postGroup: 'Visitas', rotKey: 'diurno.acesso' },
         { key: 'patio_1', postGroup: 'Pátio', rotKey: 'diurno.patio' },
         { key: 'sacos', postGroup: 'Visitas', rotKey: 'diurno.sacos' },
-        { key: 'torre_t1', postGroup: 'Torre', rotKey: 'diurno.torre' },
         { key: 'torre_t2', postGroup: 'Torre', rotKey: 'diurno.torre' },
         { key: 'posto3_1', postGroup: 'Posto 3', rotKey: 'diurno.posto3' },
-        { key: 'cctv_2', postGroup: 'CCTV', rotKey: 'diurno.cctv' },
-        { key: 'portaria_3', postGroup: 'Portaria', rotKey: 'diurno.portaria' }
+        { key: 'cctv_2', postGroup: 'CCTV', rotKey: 'diurno.cctv' }
       ];
 
       const activeFds = fdsTemplate
@@ -1359,15 +1359,17 @@
         usedDiurno.add(diurnoPortChosen.id);
       }
 
-      // 2) Elemento Feminino -> 2.º lugar da Portaria (revista de visitantes femininas)
+      // 2) Elemento Feminino -> 2.º lugar da Portaria (apenas se houver elemento feminino)
       const fdsPort2Slot = fdsSlot('portaria_2');
-      const femCandidate = eligibleDiurno.find(
-        (i) => !usedDiurno.has(i.id) && i.mainRole === 'Feminina'
-      );
-      if (fdsPort2Slot && femCandidate) {
-        fdsPort2Slot.assigned = femCandidate;
-        fdsPort2Slot.locked = true;
-        usedDiurno.add(femCandidate.id);
+      if (fdsPort2Slot) {
+        const femCandidate = eligibleDiurno.find(
+          (i) => !usedDiurno.has(i.id) && i.mainRole === 'Feminina'
+        );
+        if (femCandidate) {
+          fdsPort2Slot.assigned = femCandidate;
+          fdsPort2Slot.locked = true;
+          usedDiurno.add(femCandidate.id);
+        }
       }
 
       // 3) 1.º e 2.º Piso (Zona Prisional)
@@ -1395,8 +1397,11 @@
           diurnoRotator.pick(eligibleDiurno, usedDiurno, slot.postGroup, slot.rotKey);
       };
 
-      ['portaria_1', 'portaria_2', 'cctv_1', 'parl_m1', 'posto2_1', 'acesso', 'patio_1', 'sacos', 'torre_t1', 'torre_t2', 'posto3_1', 'portaria_3']
-        .forEach((k) => pickFds(fdsSlot(k)));
+      [
+        'portaria_1',
+        ...(hasFemininaWeekend ? ['portaria_2'] : []),
+        'cctv_1', 'parl_m1', 'posto2_1', 'torre_t1', 'acesso', 'patio_1', 'sacos', 'torre_t2', 'posto3_1'
+      ].forEach((k) => pickFds(fdsSlot(k)));
 
       resolveEmptyRestrictedSlots(activeFds, eligibleDiurno, usedDiurno, false);
 

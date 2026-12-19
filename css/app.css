@@ -733,6 +733,26 @@ body {
   body[data-print-mode="relatorio"] #tabRelatorios { display: block !important; }
   body[data-print-mode="relatorio"] .rel-screen-hidden { display: none !important; }
 
+  body[data-print-mode="relatorio-p1"] #tabEscala,
+  body[data-print-mode="relatorio-p1"] #tabChamada { display: none !important; }
+  body[data-print-mode="relatorio-p1"] #tabRelatorios { display: block !important; }
+  body[data-print-mode="relatorio-p1"] .rel-screen-hidden,
+  body[data-print-mode="relatorio-p1"] .rel-page-2 { display: none !important; }
+  body[data-print-mode="relatorio-p1"] .rel-page-1 {
+    page-break-after: auto !important;
+    break-after: auto !important;
+  }
+
+  body[data-print-mode="relatorio-p2"] #tabEscala,
+  body[data-print-mode="relatorio-p2"] #tabChamada { display: none !important; }
+  body[data-print-mode="relatorio-p2"] #tabRelatorios { display: block !important; }
+  body[data-print-mode="relatorio-p2"] .rel-screen-hidden,
+  body[data-print-mode="relatorio-p2"] .rel-page-1 { display: none !important; }
+  body[data-print-mode="relatorio-p2"] .rel-page-2 {
+    page-break-after: auto !important;
+    break-after: auto !important;
+  }
+
   body[data-print-mode="relatorios-all"] #tabEscala,
   body[data-print-mode="relatorios-all"] #tabChamada { display: none !important; }
   body[data-print-mode="relatorios-all"] #tabRelatorios { display: block !important; }

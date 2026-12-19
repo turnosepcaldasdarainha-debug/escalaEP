@@ -1,4 +1,4 @@
-/* Escala EP — Motor de Distribuição Automática, Validação e Relatórios (v1.2.15) */
+/* Escala EP — Motor de Distribuição Automática, Validação e Relatórios (v1.2.17) */
 (function (global) {
   'use strict';
 
@@ -1544,6 +1544,40 @@
       weekdaySlots.forEach((slot) => {
         if (slot.assigned) scale.diurno[slot.key] = slot.assigned.label;
       });
+
+      // Parceria CCTV <-> Posto 2 durante a semana:
+      // Se não houver elementos suficientes para ocupar todos os postos (ex: Posto 2 ou CCTV incompleto),
+      // os dois elementos do CCTV fazem em parceria (espelho invertido) com o Posto 2.
+      const hasAllWeekdayPosts = Boolean(
+        scale.diurno.piso1_1 &&
+        scale.diurno.piso2_1 &&
+        scale.diurno.portaria_1 &&
+        scale.diurno.cctv_1 &&
+        scale.diurno.cctv_2 &&
+        scale.diurno.posto2_1 &&
+        scale.diurno.posto2_2 &&
+        scale.diurno.posto3_1 &&
+        scale.diurno.torre_t1
+      );
+
+      if (!hasAllWeekdayPosts) {
+        const c1 = scale.diurno.cctv_1;
+        const c2 = scale.diurno.cctv_2;
+        const p2_1 = scale.diurno.posto2_1;
+        const p2_2 = scale.diurno.posto2_2;
+
+        // Usar os 2 elementos já colocados no CCTV (ou completar com Posto 2 se cctv_2 estiver vazio)
+        const el1 = c1 || p2_1;
+        const el2 = (c2 && c2 !== el1) ? c2 : ((p2_1 && p2_1 !== el1) ? p2_1 : ((p2_2 && p2_2 !== el1) ? p2_2 : ''));
+
+        if (el1 && el2) {
+          scale.diurno.cctv_1 = el1;
+          scale.diurno.cctv_2 = el2;
+          // Ao contrário no Posto 2
+          scale.diurno.posto2_1 = el2;
+          scale.diurno.posto2_2 = el1;
+        }
+      }
     }
 
     // ==================== 4. T3 (16:00 - 00:00) ====================
@@ -1879,7 +1913,14 @@
           postList.includes('CCTV') &&
           postList.includes('Visitas (Parlatório)');
 
-        if (postList.length >= 2 && !onlyMotoristaAndDiligencia && !isWeekendCctvParlRotation) {
+        const isWeekdayCctvPosto2Rotation =
+          !analysis.isWeekend &&
+          blockKey === 'DIURNO' &&
+          postList.length === 2 &&
+          postList.includes('CCTV') &&
+          postList.includes('Posto 2');
+
+        if (postList.length >= 2 && !onlyMotoristaAndDiligencia && !isWeekendCctvParlRotation && !isWeekdayCctvPosto2Rotation) {
           rec.paths.forEach((p) => multiPostPaths.add(p));
           warnings.push({
             type: 'multi-post', shift: shiftLabel, count: postList.length, posts: postList,

@@ -1575,6 +1575,21 @@
         }
       }
 
+      // Se ainda sobrar algum elemento elegível e posto2_1 estiver vazio, preenche
+      if (!scale.diurno.posto2_1) {
+        const leftoverP2 =
+          analysis.diurnoAll.find(
+            (i) => !usedDiurno.has(i.id) && !NON_POST_ROLES.has(i.mainRole) && i.mainRole !== 'Impedido' && !isRestrictedForPost(i, 'Posto 2', false)
+          ) ||
+          analysis.diurnoAll.find(
+            (i) => !usedDiurno.has(i.id) && !NON_POST_ROLES.has(i.mainRole) && i.mainRole !== 'Impedido'
+          );
+        if (leftoverP2) {
+          scale.diurno.posto2_1 = leftoverP2.label;
+          usedDiurno.add(leftoverP2.id);
+        }
+      }
+
       // Parceria CCTV <-> Posto 2 durante a semana:
       // Se não houver elementos suficientes para ocupar todos os postos (ex: Posto 2 ou CCTV incompleto),
       // os dois elementos do CCTV fazem em parceria (espelho invertido) com o Posto 2.

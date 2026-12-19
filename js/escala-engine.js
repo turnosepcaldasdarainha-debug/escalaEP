@@ -1565,7 +1565,7 @@
       });
 
       // Se ainda sobrar algum elemento elegível (ex: Chefe de Ala não alocado a posto) e posto3_1 estiver vazio, preenche
-      if (!scale.diurno.posto3_1) {
+      if (!scale.diurno.posto3_1 || scale.diurno.posto3_1 === scale.diurno.chefeAla_1) {
         const assignedDiurnoVals = new Set();
         const addAssignedVal = (v) => {
           const str = String(v || '').trim();

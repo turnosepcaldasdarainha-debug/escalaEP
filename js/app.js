@@ -420,11 +420,7 @@
       created = true;
     } else {
       const existing = EscalaEngine.ensureDayScaleShape(escalaData.days[currentDate], currentDate);
-      const isModifiedOrSaved = Boolean(
-        existing.scaleEdited ||
-        existing.manualEdited ||
-        existing.savedOnDrive
-      );
+      const isModifiedOrSaved = Boolean(existing.scaleEdited);
 
       if (!isModifiedOrSaved) {
         // Ainda não foi alterada nem gravada: faz Auto-Preencher automático
@@ -2965,7 +2961,28 @@
     refreshBackupStatusUI();
 
     if ('serviceWorker' in navigator) {
-      navigator.serviceWorker.register('./sw.js').catch(() => {});
+      let refreshing = false;
+      navigator.serviceWorker.addEventListener('controllerchange', () => {
+        if (refreshing) return;
+        refreshing = true;
+        window.location.reload();
+      });
+      navigator.serviceWorker.register('./sw.js?v=1.2.19').then((reg) => {
+        reg.update().catch(() => {});
+        if (reg.waiting) {
+          reg.waiting.postMessage({ type: 'SKIP_WAITING' });
+        }
+        reg.addEventListener('updatefound', () => {
+          const nw = reg.installing;
+          if (!nw) return;
+          nw.addEventListener('statechange', () => {
+            if (nw.state === 'installed' && navigator.serviceWorker.controller) {
+              showToast('Nova versão detetada — a atualizar...');
+              nw.postMessage({ type: 'SKIP_WAITING' });
+            }
+          });
+        });
+      }).catch(() => {});
     }
 
     renderAll();

@@ -1518,6 +1518,21 @@
         }
       });
 
+      // Garante que o Posto 3 (posto3_1) é preenchido se houver elemento elegível por colocar
+      const posto3Slot = wdSlot('posto3_1');
+      if (posto3Slot && !posto3Slot.assigned) {
+        const remainingEligible = analysis.diurnoAll.filter((i) => !usedDiurno.has(i.id) && isPostEligible(i));
+        if (remainingEligible.length > 0) {
+          const fallbackPick =
+            diurnoRotator.pick(remainingEligible, usedDiurno, posto3Slot.postGroup, posto3Slot.rotKey) ||
+            remainingEligible[0];
+          if (fallbackPick) {
+            usedDiurno.add(fallbackPick.id);
+            posto3Slot.assigned = fallbackPick;
+          }
+        }
+      }
+
       const weekdayZpSlots = [
         { key: 'piso1_1', postGroup: 'Zona Prisional 1º Piso', rotKey: 'diurno.piso1', assigned: firstPisoEl, locked: false },
         { key: 'piso2_1', postGroup: 'Zona Prisional 2º Piso', rotKey: 'diurno.piso2', assigned: secondPisoEl, locked: false }
@@ -1548,6 +1563,17 @@
       weekdaySlots.forEach((slot) => {
         if (slot.assigned) scale.diurno[slot.key] = slot.assigned.label;
       });
+
+      // Se ainda sobrar algum elemento elegível (ex: Chefe de Ala não alocado a posto) e posto3_1 estiver vazio, preenche
+      if (!scale.diurno.posto3_1) {
+        const leftover = analysis.diurnoAll.find(
+          (i) => !usedDiurno.has(i.id) && i.mainRole !== 'Impedido' && !NON_POST_ROLES.has(i.mainRole)
+        );
+        if (leftover) {
+          scale.diurno.posto3_1 = leftover.label;
+          usedDiurno.add(leftover.id);
+        }
+      }
 
       // Parceria CCTV <-> Posto 2 durante a semana:
       // Se não houver elementos suficientes para ocupar todos os postos (ex: Posto 2 ou CCTV incompleto),

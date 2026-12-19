@@ -1566,8 +1566,25 @@
 
       // Se ainda sobrar algum elemento elegível (ex: Chefe de Ala não alocado a posto) e posto3_1 estiver vazio, preenche
       if (!scale.diurno.posto3_1) {
+        const assignedDiurnoVals = new Set();
+        const addAssignedVal = (v) => {
+          const str = String(v || '').trim();
+          if (str) assignedDiurnoVals.add(str);
+        };
+        addAssignedVal(scale.chefia.adjunto);
+        addAssignedVal(scale.chefia.gradT1);
+        addAssignedVal(scale.chefia.gradT2);
+        Object.entries(scale.diurno).forEach(([k, v]) => {
+          if (k === 'diligencias' || k === 'outrosServicos') return;
+          if (typeof v === 'string') addAssignedVal(v);
+          else if (v && typeof v === 'object') Object.values(v).forEach(addAssignedVal);
+        });
         const leftover = analysis.diurnoAll.find(
-          (i) => !usedDiurno.has(i.id) && i.mainRole !== 'Impedido' && !NON_POST_ROLES.has(i.mainRole)
+          (i) =>
+            i.mainRole !== 'Impedido' &&
+            !NON_POST_ROLES.has(i.mainRole) &&
+            !assignedDiurnoVals.has(i.label) &&
+            !assignedDiurnoVals.has(i.shortName)
         );
         if (leftover) {
           scale.diurno.posto3_1 = leftover.label;

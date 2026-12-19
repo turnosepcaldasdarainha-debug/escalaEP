@@ -419,7 +419,22 @@
       escalaData.days[currentDate] = scale;
       created = true;
     } else {
-      escalaData.days[currentDate] = EscalaEngine.ensureDayScaleShape(escalaData.days[currentDate], currentDate);
+      const existing = EscalaEngine.ensureDayScaleShape(escalaData.days[currentDate], currentDate);
+      const isModifiedOrSaved = Boolean(
+        existing.scaleEdited ||
+        existing.manualEdited ||
+        existing.savedOnDrive
+      );
+
+      if (!isModifiedOrSaved) {
+        // Ainda não foi alterada nem gravada: faz Auto-Preencher automático
+        const { scale } = EscalaEngine.autoFillDayScale(turnosState, currentDate, escalaData.profiles, existing, escalaData.days);
+        escalaData.days[currentDate] = scale;
+        created = true;
+      } else {
+        // Já foi alterada ou gravada: mantém os postos e deixa os avisos correrem
+        escalaData.days[currentDate] = existing;
+      }
     }
     const scale = escalaData.days[currentDate];
     if (typeof applyEscaladorNotesToScale === 'function' && applyEscaladorNotesToScale(scale, currentDate) && !created) {

@@ -1107,13 +1107,17 @@
 
       for (let i = 0; i < 2; i++) {
         const zInfo = uniqueZp[i] ? findInfo(uniqueZp[i]) : null;
-        rep.grades[i].num = zInfo ? zInfo.label : (uniqueZp[i] || '');
-        rep.grades[i].elem = zInfo ? zInfo.shortName : '';
-        rep.grades[i].graduado = gradStr;
+        const zNum = zInfo ? zInfo.label : (uniqueZp[i] || '');
+        const zElem = zInfo ? zInfo.shortName : '';
+        rep.grades[i].num = forceOverwrite ? zNum : setIf(rep.grades[i].num, zNum);
+        rep.grades[i].elem = forceOverwrite ? zElem : setIf(rep.grades[i].elem, zElem);
+        rep.grades[i].graduado = forceOverwrite ? gradStr : setIf(rep.grades[i].graduado, gradStr);
 
         const pInfo = uniquePt[i] ? findInfo(uniquePt[i]) : null;
-        rep.patio[i].num = pInfo ? pInfo.label : (uniquePt[i] || '');
-        rep.patio[i].elem = pInfo ? pInfo.shortName : '';
+        const pNum = pInfo ? pInfo.label : (uniquePt[i] || '');
+        const pElem = pInfo ? pInfo.shortName : '';
+        rep.patio[i].num = forceOverwrite ? pNum : setIf(rep.patio[i].num, pNum);
+        rep.patio[i].elem = forceOverwrite ? pElem : setIf(rep.patio[i].elem, pElem);
       }
     }
     return rep;
@@ -2005,7 +2009,62 @@
       });
     }
 
-    return { warnings, assigned, restrictedPaths, multiPost, multiPostPaths };
+    // Verificação de elementos nos postos que não constam de serviço (ausências / fora do turno)
+    const offDutyPaths = new Set();
+    const buildDutyIdSet = (list) => {
+      const set = new Set();
+      (list || []).forEach((info) => {
+        if (info && info.id !== undefined) set.add(String(info.id));
+      });
+      return set;
+    };
+    const dutyIdsByBlock = {
+      T0: buildDutyIdSet(analysis.byShift && analysis.byShift.T0),
+      DIURNO: buildDutyIdSet(analysis.diurnoAll),
+      T3: buildDutyIdSet(analysis.byShift && analysis.byShift.T3)
+    };
+    const absenceMap = new Map();
+    const registerAbsenceGroup = (list, defaultLabel) => {
+      (list || []).forEach((info) => {
+        const absCode = info.badge || (info.codes || []).find((c) => ['O', 'GF', 'GT', 'DC', 'F', 'A', 'AS', 'PAT'].includes(c)) || defaultLabel;
+        absenceMap.set(String(info.id), absCode);
+      });
+    };
+    registerAbsenceGroup(analysis.byShift && analysis.byShift.FOLGAS, 'O');
+    registerAbsenceGroup(analysis.byShift && analysis.byShift.FALTAS, 'A');
+    registerAbsenceGroup(analysis.byShift && analysis.byShift.FERIAS, 'F');
+    const seenOffDutyWarnings = new Set();
+
+    Object.entries(MULTI_POST_GROUPS).forEach(([blockKey, slots]) => {
+      const shiftLabel = blockKey === 'DIURNO' ? 'Diurno/T1/T2' : blockKey;
+      const dutySet = dutyIdsByBlock[blockKey] || new Set();
+      slots.forEach(({ path, group }) => {
+        const rawVal = String(getByPath(s, path) || '').trim();
+        if (!rawVal) return;
+        const tokens = rawVal.split(/[\\/]+/).map((t) => t.trim()).filter(Boolean);
+        tokens.forEach((tok) => {
+          const info = findByLabel(tok);
+          if (!info) return;
+          if (!dutySet.has(String(info.id))) {
+            offDutyPaths.add(path);
+            const absCode = absenceMap.get(String(info.id));
+            const motivo = absCode ? `em ${absCode}` : `sem turno ${shiftLabel} na Turnos EP`;
+            const warnKey = `${blockKey}|${info.id}|${group}|${motivo}`;
+            if (!seenOffDutyWarnings.has(warnKey)) {
+              seenOffDutyWarnings.add(warnKey);
+              warnings.push({
+                type: 'off-duty',
+                path,
+                shift: shiftLabel,
+                text: `${shiftLabel}: ${info.label} (${info.shortName}) está em ${group}, mas consta ${motivo}.`
+              });
+            }
+          }
+        });
+      });
+    });
+
+    return { warnings, assigned, restrictedPaths, offDutyPaths, multiPost, multiPostPaths };
   }
 
   global.EscalaEngine = {

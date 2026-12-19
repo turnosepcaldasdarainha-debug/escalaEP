@@ -373,7 +373,7 @@
     const total = list.filter((r) => String(r.label || r.name || '').trim()).length;
 
     const rows = [
-      ['ESTABELECIMENTO PRISIONAL REGIONAL DE CALDAS DA RAINHA'],
+      ['ESTABELECIMENTO PRISIONAL DE CALDAS DA RAINHA'],
       [title],
       [`Chamada: ${formatDatePT(dateISO)} — ${analysis.dayInfo.weekday}`],
       [],

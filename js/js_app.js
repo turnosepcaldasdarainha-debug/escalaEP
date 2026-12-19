@@ -492,7 +492,10 @@
     const analysis = EscalaEngine.analyzeDayFromTurnos(turnosState, currentDate, escalaData.profiles, escalaData.days);
     const scale = getOrCreateCurrentDayScale();
     const validation = EscalaEngine.validateDayScale(scale, analysis);
-    const rp = validation.restrictedPaths;
+    const rp = new Set([
+      ...(validation.restrictedPaths || []),
+      ...(validation.offDutyPaths || [])
+    ]);
 
     const sidebarEl = document.getElementById('sidebarShifts');
     if (sidebarEl && perms.canViewSidebar) {
@@ -532,12 +535,14 @@
       const clsMap = {
         restriction: 'warn-restr',
         'zp-min': 'warn-restr',
+        'off-duty': 'warn-restr',
         'multi-post': 'warn-multi',
         unallocated: 'warn-unalloc'
       };
       const iconMap = {
         restriction: '🚫 ',
         'zp-min': '🚨 ',
+        'off-duty': '⛔ ',
         'multi-post': 'ℹ️ ',
         unallocated: '⚠️ '
       };
@@ -1350,7 +1355,7 @@
     return `
       <div class="card chamada-sheet">
         <div class="chamada-hdr ${dayInfo.kind}">
-          <h3>ESTABELECIMENTO PRISIONAL REGIONAL DE CALDAS DA RAINHA</h3>
+          <h3>ESTABELECIMENTO PRISIONAL DE CALDAS DA RAINHA</h3>
           <p class="chamada-sub">${esc(title)}</p>
           <p class="chamada-date"><strong>Chamada:</strong> ${esc(dateStr)}${esc(dayExtra)}</p>
         </div>
@@ -2313,8 +2318,22 @@
     const [y, m, d] = currentDate.split('-').map(Number);
     const dateStr = `${d} de ${MONTH_NAMES[m - 1]} de ${y}`;
 
+    const todayISO = HorasEPTurnosReader.formatDateISO(new Date());
+    const isServiceDay = currentDate === todayISO;
+    const dDiurno = scale.diurno || {};
+    const verifSig = JSON.stringify([
+      scale.chefia.gradT1, scale.chefia.gradT2,
+      dDiurno.piso1_1, dDiurno.piso1_2, dDiurno.piso2_1, dDiurno.piso2_2,
+      dDiurno.patio_1, dDiurno.patio_2, dDiurno.patio_3
+    ]);
+
     ['T0', 'T1T2', 'T3'].forEach((sk) => {
-      scale.relatorios[sk] = EscalaEngine.syncReportFromScale(scale.relatorios[sk], sk, scale, analysis, false);
+      const rep = EscalaEngine.ensureReportShape(scale.relatorios[sk], sk);
+      const shouldAutoSyncVerif = sk === 'T1T2' && (isServiceDay || rep._verifScaleSig !== verifSig);
+      scale.relatorios[sk] = EscalaEngine.syncReportFromScale(rep, sk, scale, analysis, shouldAutoSyncVerif);
+      if (sk === 'T1T2') {
+        scale.relatorios[sk]._verifScaleSig = verifSig;
+      }
     });
 
     const allElemsSorted = Object.values(analysis.elementInfoMap || {}).sort(
@@ -2362,6 +2381,7 @@
           <button type="button" class="btn btn-light" id="btnPrintRelAll">🖨️ Os 3 Relatórios</button>
         </div>
       </div>
+      <div id="relWarningsBox" class="warnings-box no-print hidden" style="margin-bottom:10px;"></div>
       <div class="rel-sheets-wrap">
         ${buildSingleReportHtml('T0', scale, analysis, dateStr, currentReportShift === 'T0')}
         ${buildSingleReportHtml('T1T2', scale, analysis, dateStr, currentReportShift === 'T1T2')}
@@ -2649,6 +2669,72 @@
     document.getElementById('btnPrintRelP1').onclick = () => triggerPrint('relatorio-p1');
     document.getElementById('btnPrintRelP2').onclick = () => triggerPrint('relatorio-p2');
     document.getElementById('btnPrintRelOne').onclick = () => triggerPrint('relatorio');
+    // Verificação de incongruências do relatório face à escala e ausências (no dia do serviço ou sempre visível)
+    const relWarnBox = document.getElementById('relWarningsBox');
+    if (relWarnBox && perms.canViewWarnings) {
+      const sk = currentReportShift;
+      const rep = EscalaEngine.ensureReportShape(scale.relatorios[sk], sk);
+      const dutyList = sk === 'T0' ? analysis.byShift.T0 : (sk === 'T3' ? analysis.byShift.T3 : analysis.diurnoAll);
+      const dutyIds = new Set((dutyList || []).map((i) => String(i.id)));
+      const absLookup = new Map();
+      [
+        ['O', analysis.byShift.FOLGAS],
+        ['A', analysis.byShift.FALTAS],
+        ['F', analysis.byShift.FERIAS]
+      ].forEach(([defCode, grp]) => {
+        (grp || []).forEach((i) => absLookup.set(String(i.id), i.badge || defCode));
+      });
+      const allElList = Object.values(analysis.elementInfoMap || {});
+      const findEl = (val) => {
+        const sVal = String(val || '').trim().toLowerCase();
+        if (!sVal) return null;
+        return allElList.find((i) => i.label.toLowerCase() === sVal || i.shortName.toLowerCase() === sVal) || null;
+      };
+      const issues = [];
+      const { list: visEls } = getReportVisibleElements(sk, scale, analysis);
+      visEls.forEach((item) => {
+        const info = (item.elementId && analysis.elementInfoMap[String(item.elementId)]) || findEl(item.label) || findEl(item.name);
+        if (info && !dutyIds.has(String(info.id))) {
+          const abs = absLookup.get(String(info.id));
+          issues.push(`${info.label} (${info.shortName}) consta na lista do relatório mas está ${abs ? 'em ' + abs : 'fora do turno'}.`);
+        }
+      });
+      if (sk === 'T1T2') {
+        const dScale = scale.diurno || {};
+        const expZp = [dScale.piso1_1, dScale.piso1_2, dScale.piso2_1, dScale.piso2_2].filter(Boolean);
+        const expPt = [dScale.patio_1, dScale.patio_2, dScale.patio_3].filter(Boolean);
+        (rep.grades || []).forEach((g, idx) => {
+          const ref = String(g.num || g.elem || '').trim();
+          if (!ref) return;
+          const info = findEl(ref);
+          if (info && !dutyIds.has(String(info.id))) {
+            const abs = absLookup.get(String(info.id));
+            issues.push(`Batimento de Grades (linha ${idx + 1}): ${info.label} (${info.shortName}) consta ${abs ? 'em ' + abs : 'fora do turno'}.`);
+          } else if (expZp.length && !expZp.some((z) => z === g.num || z === g.elem)) {
+            issues.push(`Batimento de Grades (linha ${idx + 1}): "${ref}" difere da Zona Prisional na escala.`);
+          }
+        });
+        (rep.patio || []).forEach((p, idx) => {
+          const ref = String(p.num || p.elem || '').trim();
+          if (!ref) return;
+          const info = findEl(ref);
+          if (info && !dutyIds.has(String(info.id))) {
+            const abs = absLookup.get(String(info.id));
+            issues.push(`Verificação do Pátio (linha ${idx + 1}): ${info.label} (${info.shortName}) consta ${abs ? 'em ' + abs : 'fora do turno'}.`);
+          } else if (expPt.length && !expPt.some((z) => z === p.num || z === p.elem)) {
+            issues.push(`Verificação do Pátio (linha ${idx + 1}): "${ref}" difere do Pátio na escala.`);
+          }
+        });
+      }
+      if (issues.length > 0) {
+        relWarnBox.classList.remove('hidden');
+        relWarnBox.innerHTML = `<strong>⛔ Incongruências detetadas no Relatório (${sk})${isServiceDay ? ' — Dia de Serviço' : ''}:</strong><ul>` +
+          issues.map((t) => `<li class="warn-restr">${esc(t)}</li>`).join('') + '</ul>';
+      } else {
+        relWarnBox.classList.add('hidden');
+      }
+    }
+
     document.getElementById('btnPrintRelAll').onclick = () => triggerPrint('relatorios-all');
   }
 

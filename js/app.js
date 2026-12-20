@@ -1,4 +1,4 @@
-/* Escala EP v1.2.12 — Interface, Login (Turnos EP), 4 Níveis de Acesso, Sincronização Drive, Diligências, Chamadas, Relatórios e PDF */
+/* Escala EP v1.2.20 — Interface, Login (Turnos EP), 4 Níveis de Acesso, Sincronização Drive, Diligências, Chamadas, Relatórios e PDF */
 (function () {
   'use strict';
 
@@ -354,13 +354,17 @@
       if (escalaRes && escalaRes.ok && escalaRes.escalaData) {
         escalaData = Object.assign({ profiles: {}, days: {}, _updatedAt: 0 }, escalaRes.escalaData);
         Object.keys(escalaData.days || {}).forEach((dKey) => {
-          if (escalaData.days[dKey]) escalaData.days[dKey].savedOnDrive = true;
+          if (escalaData.days[dKey]) {
+            escalaData.days[dKey].savedOnDrive = true;
+            escalaData.days[dKey].officialized = true;
+            escalaData.days[dKey].isBlankDraft = false;
+          }
         });
         saveLocal(LOCAL_ESCALA_KEY, escalaData);
       }
 
       const curDay = escalaData.days[currentDate];
-      if (curDay && !curDay.manualEdited && !curDay.savedOnDrive) {
+      if (curDay && curDay.isBlankDraft && !curDay.savedOnDrive && !curDay.officialized) {
         delete escalaData.days[currentDate];
       }
 
@@ -375,18 +379,35 @@
     }
   }
 
-  async function saveToDrive() {
+  function buildOfficialEscalaPayload() {
+    const cleanDays = {};
+    Object.entries(escalaData.days || {}).forEach(([dKey, dayObj]) => {
+      if (!dayObj || typeof dayObj !== 'object') return;
+      if (dayObj.isBlankDraft) return;
+      if (!dayObj.savedOnDrive && !dayObj.officialized) return;
+      cleanDays[dKey] = dayObj;
+    });
+    return Object.assign({}, escalaData, { days: cleanDays });
+  }
+
+  async function saveToDrive(options) {
     if (!getPermissions().canSaveDrive) {
       showToast('Sem permissão para guardar no Drive.');
       return;
     }
-    if (escalaData.days[currentDate]) {
+    const opts = options || {};
+    const officializeCurrentDay = opts.officializeCurrentDay !== false;
+    if (officializeCurrentDay && escalaData.days[currentDate]) {
+      escalaData.days[currentDate].isBlankDraft = false;
       escalaData.days[currentDate].savedOnDrive = true;
+      escalaData.days[currentDate].officialized = true;
+      escalaData.days[currentDate].updatedAt = Date.now();
     }
+    const payload = buildOfficialEscalaPayload();
     saveLocal(LOCAL_ESCALA_KEY, escalaData);
     showToast('A guardar Escala EP no Drive...');
     try {
-      const res = await postGAS({ action: 'saveEscala', escalaData });
+      const res = await postGAS({ action: 'saveEscala', escalaData: payload });
       if (res && res.ok) {
         escalaData._updatedAt = res._updatedAt || Date.now();
         saveLocal(LOCAL_ESCALA_KEY, escalaData);
@@ -413,27 +434,19 @@
   }
 
   function getOrCreateCurrentDayScale() {
-    let created = false;
+    let createdBlank = false;
     if (!escalaData.days[currentDate]) {
-      const { scale } = EscalaEngine.autoFillDayScale(turnosState, currentDate, escalaData.profiles, null, escalaData.days);
-      escalaData.days[currentDate] = scale;
-      created = true;
+      // Dias não gravados ficam em branco nos postos até o Escalador usar "Auto-Preencher" ou preencher manualmente
+      const blank = EscalaEngine.createEmptyDayScale(currentDate);
+      blank.isBlankDraft = true;
+      escalaData.days[currentDate] = blank;
+      createdBlank = true;
     } else {
-      const existing = EscalaEngine.ensureDayScaleShape(escalaData.days[currentDate], currentDate);
-      const isModifiedOrSaved = Boolean(existing.scaleEdited);
-
-      if (!isModifiedOrSaved) {
-        // Ainda não foi alterada nem gravada: faz Auto-Preencher automático
-        const { scale } = EscalaEngine.autoFillDayScale(turnosState, currentDate, escalaData.profiles, existing, escalaData.days);
-        escalaData.days[currentDate] = scale;
-        created = true;
-      } else {
-        // Já foi alterada ou gravada: mantém os postos e deixa os avisos correrem
-        escalaData.days[currentDate] = existing;
-      }
+      // Mantém exatamente como foi gravado ou preenchido (sem auto-preencher automaticamente)
+      escalaData.days[currentDate] = EscalaEngine.ensureDayScaleShape(escalaData.days[currentDate], currentDate);
     }
     const scale = escalaData.days[currentDate];
-    if (typeof applyEscaladorNotesToScale === 'function' && applyEscaladorNotesToScale(scale, currentDate) && !created) {
+    if (typeof applyEscaladorNotesToScale === 'function' && applyEscaladorNotesToScale(scale, currentDate) && !createdBlank) {
       scale.manualEdited = true;
       scale.updatedAt = Date.now();
       saveLocal(LOCAL_ESCALA_KEY, escalaData);
@@ -880,6 +893,7 @@
         if (!el) return;
         el.addEventListener('input', () => {
           setter(el.value);
+          scale.isBlankDraft = false;
           scale.manualEdited = true;
           scale.updatedAt = Date.now();
           saveLocal(LOCAL_ESCALA_KEY, escalaData);
@@ -1027,6 +1041,7 @@
       }
 
       if (nextVal !== prevVal) {
+        scale.isBlankDraft = false;
         scale.scaleEdited = true;
         scale.manualEdited = true;
         scale.updatedAt = Date.now();
@@ -2854,8 +2869,8 @@
     };
 
     document.getElementById('btnSync').onclick = syncFromDrive;
-    document.getElementById('btnSaveDrive').onclick = saveToDrive;
-    document.getElementById('btnSaveProfiles').onclick = saveToDrive;
+    document.getElementById('btnSaveDrive').onclick = () => saveToDrive({ officializeCurrentDay: true });
+    document.getElementById('btnSaveProfiles').onclick = () => saveToDrive({ officializeCurrentDay: false });
 
     document.getElementById('btnAutoFill').onclick = () => {
       if (!getPermissions().canAutoFill) return;
@@ -2869,19 +2884,24 @@
       );
 
       const applyProposed = () => {
-        proposed.scaleEdited = false;
-        proposed.manualEdited = Boolean(existing && existing.manualEdited);
+        proposed.isBlankDraft = false;
+        proposed.autoFilled = true;
+        proposed.scaleEdited = true;
+        proposed.manualEdited = true;
+        proposed.savedOnDrive = false;
+        proposed.officialized = false;
         proposed.updatedAt = Date.now();
         escalaData.days[currentDate] = proposed;
         saveLocal(LOCAL_ESCALA_KEY, escalaData);
-        showToast('Escala preenchida automaticamente com base nas regras!');
+        showToast('Escala preenchida! Clique em "Guardar Drive" para oficializar.');
         renderAll();
       };
 
       const hasExistingChanges = Boolean(
         existing &&
+        !existing.isBlankDraft &&
         EscalaEngine.hasScaleChanges(existing, proposed) &&
-        (existing.scaleEdited || existing.manualEdited || existing.savedOnDrive)
+        (existing.scaleEdited || existing.manualEdited || existing.savedOnDrive || existing.officialized)
       );
 
       if (hasExistingChanges) {
@@ -2967,7 +2987,7 @@
         refreshing = true;
         window.location.reload();
       });
-      navigator.serviceWorker.register('./sw.js?v=1.2.19').then((reg) => {
+      navigator.serviceWorker.register('./sw.js?v=1.2.20').then((reg) => {
         reg.update().catch(() => {});
         if (reg.waiting) {
           reg.waiting.postMessage({ type: 'SKIP_WAITING' });

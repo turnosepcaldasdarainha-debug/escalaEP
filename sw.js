@@ -1,4 +1,4 @@
-const CACHE_NAME = 'escala-ep-v1-2-19';
+const CACHE_NAME = 'escala-ep-v1-2-20';
 const ASSETS = [
   './',
   './index.html',

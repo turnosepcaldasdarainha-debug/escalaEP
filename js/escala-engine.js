@@ -1,4 +1,4 @@
-/* Escala EP — Motor de Distribuição Automática, Validação e Relatórios (v1.2.17) */
+/* Escala EP — Motor de Distribuição Automática, Validação e Relatórios (v1.2.20) */
 (function (global) {
   'use strict';
 
@@ -368,6 +368,10 @@
       T3: ensureReportShape(sr.T3, 'T3')
     };
     out.scaleEdited = Boolean(scale.scaleEdited);
+    out.isBlankDraft = Boolean(scale.isBlankDraft);
+    out.savedOnDrive = Boolean(scale.savedOnDrive);
+    out.officialized = Boolean(scale.officialized);
+    out.autoFilled = Boolean(scale.autoFilled);
     return out;
   }
 
@@ -523,7 +527,7 @@
 
     dates.forEach((d) => {
       const day = allDays[d];
-      if (!day || typeof day !== 'object') return;
+      if (!day || typeof day !== 'object' || day.isBlankDraft) return;
 
       const t0 = day.t0 || {};
       recordDay('t0.cctv', d, [t0.cctv_1]);
@@ -582,11 +586,20 @@
       posMap.set(info.id, ((idx - (baseOffset % len)) + len) % len);
     });
 
+    const prevDateISO = dateISO ? global.HorasEPTurnosReader.addDaysISO(dateISO, -1) : '';
+
     const compare = (rotKey, a, b) => {
       const ha = history.get(rotKey, a);
       const hb = history.get(rotKey, b);
+      // 1) Evitar colocar o mesmo elemento no mesmo posto em dias seguidos
+      const aYesterday = (prevDateISO && ha.lastDate === prevDateISO) ? 1 : 0;
+      const bYesterday = (prevDateISO && hb.lastDate === prevDateISO) ? 1 : 0;
+      if (aYesterday !== bYesterday) return aYesterday - bYesterday;
+      // 2) Equilíbrio justo: quem fez menos vezes este posto nos últimos 90 dias tem prioridade
       if (ha.count !== hb.count) return ha.count - hb.count;
+      // 3) Quem não faz este posto há mais tempo tem prioridade
       if (ha.lastDate !== hb.lastDate) return ha.lastDate < hb.lastDate ? -1 : 1;
+      // 4) Desempate rotativo determinístico
       const pa = posMap.has(a.id) ? posMap.get(a.id) : 9999;
       const pb = posMap.has(b.id) ? posMap.get(b.id) : 9999;
       if (pa !== pb) return pa - pb;
@@ -607,7 +620,7 @@
       return chosen;
     };
 
-    return { canonical, baseOffset, posMap, compare, pick };
+    return { canonical, baseOffset, posMap, prevDateISO, compare, pick };
   }
 
   function assignFemininasRotated(femPool, activeSlots, preferredKeys, usedSet, rotator, history, ignoreRestrictions) {
@@ -643,6 +656,9 @@
         tie: ((idx - offset) + sLen) % sLen
       }));
       ranked.sort((a, b) => {
+        const aYest = (rotator.prevDateISO && a.stat.lastDate === rotator.prevDateISO) ? 1 : 0;
+        const bYest = (rotator.prevDateISO && b.stat.lastDate === rotator.prevDateISO) ? 1 : 0;
+        if (aYest !== bYest) return aYest - bYest;
         if (a.stat.count !== b.stat.count) return a.stat.count - b.stat.count;
         if (a.stat.lastDate !== b.stat.lastDate) return a.stat.lastDate < b.stat.lastDate ? -1 : 1;
         return a.tie - b.tie;
@@ -1346,7 +1362,6 @@
         { key: 'patio_1', postGroup: 'Pátio', rotKey: 'diurno.patio' },
         { key: 'sacos', postGroup: 'Visitas', rotKey: 'diurno.sacos' },
         { key: 'torre_t2', postGroup: 'Torre', rotKey: 'diurno.torre' },
-        { key: 'posto3_1', postGroup: 'Posto 3', rotKey: 'diurno.posto3' },
         { key: 'cctv_2', postGroup: 'CCTV', rotKey: 'diurno.cctv' }
       ];
 
@@ -1404,7 +1419,7 @@
       [
         'portaria_1',
         ...(hasFemininaWeekend ? ['portaria_2'] : []),
-        'cctv_1', 'parl_m1', 'posto2_1', 'torre_t1', 'acesso', 'patio_1', 'sacos', 'torre_t2', 'posto3_1'
+        'cctv_1', 'parl_m1', 'posto2_1', 'torre_t1', 'acesso', 'patio_1', 'sacos', 'torre_t2'
       ].forEach((k) => pickFds(fdsSlot(k)));
 
       resolveEmptyRestrictedSlots(activeFds, eligibleDiurno, usedDiurno, false);
@@ -1482,13 +1497,16 @@
       const eligibleDiurno = analysis.diurnoAll.filter((i) => !usedDiurno.has(i.id) && isPostEligible(i));
       const diurnoRotator = makeShiftRotator(eligibleDiurno, history, reader, 'DIURNO', dateISO, false);
 
+      // Posto 3 só é ocupado em dias úteis (nunca ao fim de semana nem em feriados)
+      const allowPosto3 = !analysis.isHoliday;
+
       const weekdaySlots = [
         { key: 'cctv_1', postGroup: 'CCTV', rotKey: 'diurno.cctv', assigned: null, locked: false },
         { key: 'posto2_1', postGroup: 'Posto 2', rotKey: 'diurno.posto2', assigned: null, locked: false },
         { key: 'portaria_1', postGroup: 'Portaria', rotKey: 'diurno.portaria', assigned: null, locked: false },
         { key: 'torre_t1', postGroup: 'Torre', rotKey: 'diurno.torre', assigned: null, locked: false },
         { key: 'torre_t2', postGroup: 'Torre', rotKey: 'diurno.torre', assigned: null, locked: false },
-        { key: 'posto3_1', postGroup: 'Posto 3', rotKey: 'diurno.posto3', assigned: null, locked: false },
+        ...(allowPosto3 ? [{ key: 'posto3_1', postGroup: 'Posto 3', rotKey: 'diurno.posto3', assigned: null, locked: false }] : []),
         { key: 'cctv_2', postGroup: 'CCTV', rotKey: 'diurno.cctv', assigned: null, locked: false }
       ];
       const wdSlot = (k) => weekdaySlots.find((s) => s.key === k);
@@ -1511,15 +1529,15 @@
 
       chooseZP(eligibleDiurno, extraPortariaForZP, 2, diurnoRotator);
 
-      ['portaria_1', 'cctv_1', 'posto2_1', 'torre_t1', 'posto3_1', 'cctv_2'].forEach((k) => {
+      ['portaria_1', 'cctv_1', 'posto2_1', 'torre_t1', ...(allowPosto3 ? ['posto3_1'] : []), 'cctv_2'].forEach((k) => {
         const slot = wdSlot(k);
         if (slot && !slot.assigned) {
           slot.assigned = diurnoRotator.pick(eligibleDiurno, usedDiurno, slot.postGroup, slot.rotKey);
         }
       });
 
-      // Garante que o Posto 3 (posto3_1) é preenchido se houver elemento elegível por colocar
-      const posto3Slot = wdSlot('posto3_1');
+      // Garante que o Posto 3 (posto3_1) é preenchido (apenas em dias úteis não feriados) se houver elemento elegível LIVRE
+      const posto3Slot = allowPosto3 ? wdSlot('posto3_1') : null;
       if (posto3Slot && !posto3Slot.assigned) {
         const remainingEligible = analysis.diurnoAll.filter((i) => !usedDiurno.has(i.id) && isPostEligible(i));
         if (remainingEligible.length > 0) {
@@ -1539,7 +1557,7 @@
       ];
       resolveEmptyRestrictedSlots([...weekdayZpSlots, ...weekdaySlots], eligibleDiurno, usedDiurno, false);
 
-      const wdDonorsLowestFirst = ['cctv_2', 'posto3_1', 'torre_t2', 'torre_t1', 'posto2_1', 'portaria_1', 'cctv_1']
+      const wdDonorsLowestFirst = ['cctv_2', ...(allowPosto3 ? ['posto3_1'] : []), 'torre_t2', 'torre_t1', 'posto2_1', 'portaria_1', 'cctv_1']
         .map((k) => wdSlot(k))
         .filter(Boolean);
       ensureTwoInDiurnoZP(weekdayZpSlots, wdDonorsLowestFirst, eligibleDiurno, usedDiurno);
@@ -1564,8 +1582,8 @@
         if (slot.assigned) scale.diurno[slot.key] = slot.assigned.label;
       });
 
-      // Se ainda sobrar algum elemento elegível (ex: Chefe de Ala não alocado a posto) e posto3_1 estiver vazio, preenche
-      if (!scale.diurno.posto3_1 || scale.diurno.posto3_1 === scale.diurno.chefeAla_1) {
+      // Se ainda sobrar algum elemento elegível LIVRE (não alocado a nenhum posto) e posto3_1 estiver vazio, preenche (só em dias úteis não feriados)
+      if (allowPosto3 && (!scale.diurno.posto3_1 || scale.diurno.posto3_1 === scale.diurno.chefeAla_1)) {
         const assignedDiurnoVals = new Set();
         const addAssignedVal = (v) => {
           const str = String(v || '').trim();
@@ -1618,7 +1636,7 @@
         scale.diurno.cctv_2 &&
         scale.diurno.posto2_1 &&
         scale.diurno.posto2_2 &&
-        scale.diurno.posto3_1 &&
+        (!allowPosto3 || scale.diurno.posto3_1) &&
         scale.diurno.torre_t1
       );
 
@@ -1641,17 +1659,15 @@
         }
       }
 
-      // Passe final: se posto3_1 continuar vazio, tenta primeiro um elemento elegível sem restrição em Posto 3,
-      // depois qualquer elegível não usado, e por fim um elemento de apoio (exceto Impedido / NON_POST_ROLES).
-      if (!scale.diurno.posto3_1) {
-        const candidates = analysis.diurnoAll.filter(
-          (i) => !NON_POST_ROLES.has(i.mainRole) && i.mainRole !== 'Impedido'
+      // Passe final: Posto 3 só é preenchido em dias úteis (não feriados) e APENAS se existir um elemento elegível LIVRE
+      // (nunca reutiliza elementos já colocados no CCTV, Posto 2 ou noutros postos).
+      if (allowPosto3 && !scale.diurno.posto3_1) {
+        const freeCandidates = analysis.diurnoAll.filter(
+          (i) => !usedDiurno.has(i.id) && !NON_POST_ROLES.has(i.mainRole) && i.mainRole !== 'Impedido'
         );
         const pickP3 =
-          candidates.find((i) => !usedDiurno.has(i.id) && !isRestrictedForPost(i, 'Posto 3', false)) ||
-          candidates.find((i) => !usedDiurno.has(i.id)) ||
-          candidates.find((i) => i.label !== scale.diurno.piso1_1 && i.label !== scale.diurno.piso2_1 && !isRestrictedForPost(i, 'Posto 3', false)) ||
-          candidates[0];
+          diurnoRotator.pick(freeCandidates, usedDiurno, 'Posto 3', 'diurno.posto3') ||
+          freeCandidates[0];
 
         if (pickP3) {
           scale.diurno.posto3_1 = pickP3.label;

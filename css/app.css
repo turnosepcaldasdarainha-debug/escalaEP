@@ -1,4 +1,4 @@
-/* Escala EP v1.2.10 — Estilos Principais, Relatórios e Impressão A4 */
+/* Escala EP v1.2.21 — Estilos Principais, Relatórios e Impressão A4 (Escala em 1 Folha) */
 :root {
   --bg: #f1f5f9;
   --card: #ffffff;
@@ -670,7 +670,7 @@ body {
 .hidden { display: none !important; }
 
 /* Print A4 */
-@page escala-page { size: A4 landscape; margin: 0; }
+@page escala-page { size: A4 portrait; margin: 0; }
 @page chamada-page { size: A4 portrait; margin: 0; }
 @page relatorio-page { size: A4 portrait; margin: 0; }
 
@@ -681,11 +681,79 @@ body {
   }
   .container { max-width: 100%; margin: 0; padding: 0; }
   .layout-grid { display: block; }
+
+  /* Escala de Serviço — 1 única folha A4 vertical bem legível */
   .sheet-doc {
     page: escala-page;
     border: none;
-    padding: 7mm;
+    padding: 6mm 7mm;
+    font-size: 9px;
+    line-height: 1.15;
   }
+  .sheet-doc .sheet-header {
+    padding-bottom: 4px;
+    margin-bottom: 5px;
+  }
+  .sheet-doc .sheet-title h2 { font-size: 14px; }
+  .sheet-doc .sheet-title p { font-size: 10px; }
+  .sheet-doc .sheet-date-box { padding: 3px 8px; font-size: 10px; }
+  .sheet-doc .date-main { font-size: 11.5px; }
+  .sheet-doc .section-bar {
+    margin: 5px 0 2.5px;
+    padding: 2.5px 7px;
+    font-size: 9.5px;
+    page-break-after: avoid;
+  }
+  .sheet-doc .grid-table {
+    margin-bottom: 3px;
+    page-break-inside: avoid;
+  }
+  .sheet-doc .grid-table th {
+    padding: 2px 3px;
+    font-size: 8.5px;
+    line-height: 1.12;
+  }
+  .sheet-doc .grid-table td {
+    padding: 2.5px 3px;
+    font-size: 9.5px;
+    line-height: 1.15;
+  }
+  .sheet-doc .slot-cell {
+    height: 19px;
+    font-size: 10.5px;
+    font-weight: 700;
+    color: #000;
+  }
+  .sheet-doc .summary-split,
+  .sheet-doc .extras-grid {
+    gap: 6px;
+    margin-bottom: 3px;
+    page-break-inside: avoid;
+  }
+  .sheet-doc .dilig-slots-table { margin-bottom: 3px; }
+  .sheet-doc .dilig-box label { font-size: 8.5px; margin-bottom: 1px; }
+  .sheet-doc .mini-textarea {
+    min-height: 22px;
+    height: 22px;
+    padding: 2px 4px;
+    font-size: 8.5px;
+    resize: none;
+    overflow: hidden;
+  }
+  .sheet-doc #obsInput.obs-textarea {
+    min-height: 30px;
+    height: 30px;
+    padding: 3px 5px;
+    font-size: 9px;
+    resize: none;
+    overflow: hidden;
+  }
+  .sheet-doc .sign-line {
+    margin-top: 8px;
+    font-size: 10px;
+    text-align: right;
+  }
+
   .chamada-sheet {
     page: chamada-page;
     border: 1px solid #64748b;

@@ -1640,6 +1640,24 @@
           scale.diurno.posto2_2 = el1;
         }
       }
+
+      // Passe final: se posto3_1 continuar vazio, tenta primeiro um elemento elegível sem restrição em Posto 3,
+      // depois qualquer elegível não usado, e por fim um elemento de apoio (exceto Impedido / NON_POST_ROLES).
+      if (!scale.diurno.posto3_1) {
+        const candidates = analysis.diurnoAll.filter(
+          (i) => !NON_POST_ROLES.has(i.mainRole) && i.mainRole !== 'Impedido'
+        );
+        const pickP3 =
+          candidates.find((i) => !usedDiurno.has(i.id) && !isRestrictedForPost(i, 'Posto 3', false)) ||
+          candidates.find((i) => !usedDiurno.has(i.id)) ||
+          candidates.find((i) => i.label !== scale.diurno.piso1_1 && i.label !== scale.diurno.piso2_1 && !isRestrictedForPost(i, 'Posto 3', false)) ||
+          candidates[0];
+
+        if (pickP3) {
+          scale.diurno.posto3_1 = pickP3.label;
+          usedDiurno.add(pickP3.id);
+        }
+      }
     }
 
     // ==================== 4. T3 (16:00 - 00:00) ====================

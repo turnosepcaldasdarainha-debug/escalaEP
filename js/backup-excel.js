@@ -183,7 +183,7 @@
 
   async function writeFileToDir(dirHandle, filename, blobOrString) {
     const fileHandle = await dirHandle.getFileHandle(filename, { create: true });
-    const writable = await fileHandle.createWritable();
+    const writable = await fileHandle.createWritable({ keepExistingData: false });
     await writable.write(blobOrString);
     await writable.close();
   }

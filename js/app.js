@@ -1,4 +1,4 @@
-/* Escala EP v1.2.27 — Interface, Login (Turnos EP), 4 Níveis de Acesso, Sincronização Drive, Diligências, Chamadas, Relatórios e PDF */
+/* Escala EP v1.2.28 — Interface, Login (Turnos EP), 4 Níveis de Acesso, Sincronização Drive, Diligências, Chamadas, Relatórios e PDF */
 (function () {
   'use strict';
 
@@ -219,6 +219,31 @@
   let currentDate = HorasEPTurnosReader.formatDateISO(new Date());
   let currentTab = 'escala';
   let currentReportShift = 'T0';
+  let profilesDirty = false;
+  let profilesAutoSaveTimer = null;
+
+  function updateProfilesSaveButtonUI() {
+    const btn = document.getElementById('btnSaveProfiles');
+    if (!btn) return;
+    if (profilesDirty) {
+      btn.classList.add('btn-save-attention');
+      btn.textContent = '💾 Guardar Perfis no Drive *';
+    } else {
+      btn.classList.remove('btn-save-attention');
+      btn.textContent = '💾 Guardar Perfis no Drive';
+    }
+  }
+
+  function scheduleProfilesAutoSave() {
+    profilesDirty = true;
+    updateProfilesSaveButtonUI();
+    clearTimeout(profilesAutoSaveTimer);
+    if (!getPermissions().canSaveDrive) return;
+    profilesAutoSaveTimer = setTimeout(() => {
+      if (!profilesDirty) return;
+      saveToDrive({ officializeCurrentDay: false, isProfilesAutoSave: true });
+    }, 1200);
+  }
 
   function loadCfg() {
     try {
@@ -525,6 +550,10 @@
   }
 
   async function syncFromDrive() {
+    if (profilesDirty && getPermissions().canSaveDrive) {
+      clearTimeout(profilesAutoSaveTimer);
+      await saveToDrive({ officializeCurrentDay: false, isProfilesAutoSave: true });
+    }
     showToast('A sincronizar com o Google Drive...');
     const hint = document.getElementById('loginSyncHint');
     if (hint) hint.textContent = 'A sincronizar com o Google Drive...';
@@ -588,6 +617,7 @@
     }
     const opts = options || {};
     const officializeCurrentDay = opts.officializeCurrentDay !== false;
+    const isProfilesAutoSave = Boolean(opts.isProfilesAutoSave);
     if (officializeCurrentDay && escalaData.days[currentDate]) {
       escalaData.days[currentDate].isBlankDraft = false;
       escalaData.days[currentDate].savedOnDrive = true;
@@ -597,22 +627,24 @@
     }
     const payload = buildOfficialEscalaPayload();
     saveLocal(LOCAL_ESCALA_KEY, escalaData);
-    showToast('A guardar Escala EP no Drive...');
+    showToast(isProfilesAutoSave ? 'A guardar Perfis no Drive...' : 'A guardar Escala EP no Drive...');
     try {
       const res = await postGAS({ action: 'saveEscala', escalaData: payload });
       if (res && res.ok) {
         escalaData._updatedAt = res._updatedAt || Date.now();
+        profilesDirty = false;
+        updateProfilesSaveButtonUI();
         saveLocal(LOCAL_ESCALA_KEY, escalaData);
         updateSyncStatus('Guardado no Drive às ' + new Date().toLocaleTimeString('pt-PT'));
-        showToast('Escala EP guardada no Google Drive!');
+        showToast(isProfilesAutoSave ? 'Perfis guardados automaticamente no Drive!' : 'Escala EP guardada no Google Drive!');
         updateOfficializeUI();
         const bMeta = window.EscalaBackup ? EscalaBackup.loadMeta() : null;
-        if (bMeta && bMeta.autoDaily && bMeta.lastBackupDate !== currentDate) {
+        if (!isProfilesAutoSave && officializeCurrentDay && bMeta && bMeta.autoDaily) {
           const analysis = EscalaEngine.analyzeDayFromTurnos(turnosState, currentDate, escalaData.profiles, escalaData.days);
           const scale = getOrCreateCurrentDayScale();
-          EscalaBackup.performBackup({ escalaData, turnosState, dateISO: currentDate, scale, analysis, promptIfMissing: false })
+          EscalaBackup.performBackup({ escalaData, turnosState, dateISO: currentDate, scale, analysis, promptIfMissing: false, overwriteExisting: true })
             .then((r) => {
-              if (r.mode === 'folder') showToast(`Backup diário atualizado em "${r.folderName}"!`);
+              if (r && r.mode === 'folder') showToast(`Backup + Excel atualizados em "${r.folderName}"!`);
               refreshBackupStatusUI();
             })
             .catch(() => {});
@@ -1372,6 +1404,7 @@
         if (!escalaData.profiles[id]) escalaData.profiles[id] = { mainRole: 'Guarda (Geral)', restricted: [] };
         escalaData.profiles[id].mainRole = sel.value;
         saveLocal(LOCAL_ESCALA_KEY, escalaData);
+        scheduleProfilesAutoSave();
       });
     });
 
@@ -1386,8 +1419,10 @@
         escalaData.profiles[id].restricted = Array.from(arr);
         cb.parentElement.classList.toggle('checked', cb.checked);
         saveLocal(LOCAL_ESCALA_KEY, escalaData);
+        scheduleProfilesAutoSave();
       });
     });
+    updateProfilesSaveButtonUI();
   }
 
   // ==================== TAB 3: FOLHAS DE CHAMADA ====================
@@ -1915,7 +1950,7 @@
     T1T2: {
       btnLabel: 'T1 e T2 (08:00 - 16:00 / 08:00 - 19:00)',
       subtitle: 'T1 e T2 — 08:00 às 16:00 / 08:00 às 19:00',
-      elementsTitle: 'Elementos de Vigilância dos Turnos T1, T2 e Horário Rígido'
+      elementsTitle: 'Elementos de Vigilância dos Turnos T1 e T2'
     },
     T3: {
       btnLabel: 'T3 (16:00 - 00:00)',
@@ -2000,6 +2035,13 @@
         if (!hasContent) return false;
         const info = r.elementId ? elMap[String(r.elementId)] : null;
         if (info && EXCLUDED_REPORT_ROLES.has(info.mainRole)) return false;
+        if (shiftKey === 'T1T2') {
+          if (info) {
+            if (info.mainRole === 'Escalador') return true;
+            return Boolean(info.hasT1 || info.hasT2);
+          }
+          return /\b(T1|T2)\b/i.test(String(r.turnosText || ''));
+        }
         return true;
       })
       .map((r, idx) => Object.assign({}, r, {
@@ -3263,7 +3305,7 @@
         refreshing = true;
         window.location.reload();
       });
-      navigator.serviceWorker.register('./sw.js?v=1.2.27').then((reg) => {
+      navigator.serviceWorker.register('./sw.js?v=1.2.28').then((reg) => {
         reg.update().catch(() => {});
         if (reg.waiting) {
           reg.waiting.postMessage({ type: 'SKIP_WAITING' });

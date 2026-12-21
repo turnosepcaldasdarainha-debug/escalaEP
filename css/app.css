@@ -1,4 +1,4 @@
-/* Escala EP v1.2.24 — Estilos Principais, Relatórios e Impressão A4 (Escala em 1 Folha Ampliada) */
+/* Escala EP v1.2.25 — Estilos Principais, Relatórios e Impressão A4 (Escala em 1 Folha Ampliada) */
 :root {
   --bg: #f1f5f9;
   --card: #ffffff;
@@ -223,6 +223,32 @@ body {
   border: 1px solid #94a3b8;
   border-radius: 6px;
   padding: 14px;
+}
+.sheet-doc-copy { display: none; }
+
+.diurno-highlight-box {
+  border: 2px solid #0f172a;
+  border-radius: 6px;
+  padding: 5px 6px;
+  margin: 8px 0;
+  background: #f8fafc;
+}
+.diurno-highlight-box .section-bar {
+  margin-top: 0;
+  background: #0f172a;
+}
+.diurno-highlight-box .grid-table th {
+  text-transform: uppercase;
+  background: #e2e8f0;
+  border-color: #475569;
+}
+.diurno-highlight-box .grid-table td {
+  border-color: #475569;
+}
+.diurno-highlight-box .slot-cell {
+  height: 28px;
+  font-size: 13.5px;
+  font-weight: 800;
 }
 .sheet-header {
   display: flex;
@@ -686,9 +712,43 @@ body {
   .sheet-doc {
     page: escala-page;
     border: none;
-    padding: 4mm 5mm;
+    padding: 3.5mm 9mm;
     font-size: 9.5px;
     line-height: 1.15;
+  }
+  .sheet-doc .diurno-highlight-box {
+    border: 2px solid #0f172a;
+    border-radius: 4px;
+    padding: 2.5px 4px;
+    margin: 3.5px 0;
+    background: #fff;
+    page-break-inside: avoid;
+  }
+  .sheet-doc .diurno-highlight-box .section-bar {
+    margin: 0 0 2.5px;
+    background: #0f172a;
+    font-size: 10.5px;
+  }
+  .sheet-doc .diurno-highlight-box .grid-table {
+    margin-bottom: 2.5px;
+  }
+  .sheet-doc .diurno-highlight-box .grid-table th {
+    text-transform: uppercase;
+    background: #e2e8f0;
+    border: 1.2px solid #334155;
+    font-size: 9.2px;
+  }
+  .sheet-doc .diurno-highlight-box .grid-table td {
+    border: 1.2px solid #334155;
+  }
+  .sheet-doc .diurno-highlight-box .slot-cell {
+    height: 24px;
+    font-size: 13.5px;
+    font-weight: 800;
+  }
+  .sheet-doc .diurno-highlight-box .compact-table .slot-cell {
+    height: 21px;
+    font-size: 12.5px;
   }
   .sheet-doc .sheet-header {
     padding-bottom: 4px;
@@ -757,7 +817,8 @@ body {
     resize: none;
     overflow: hidden;
   }
-  .sheet-doc #obsInput.obs-textarea {
+  .sheet-doc #obsInput.obs-textarea,
+  .sheet-doc .obs-textarea:not(.mini-textarea) {
     min-height: 32px;
     height: 32px;
     padding: 3px 5px;
@@ -809,9 +870,22 @@ body {
   body[data-print-mode="all"] #tabEscala,
   body[data-print-mode="all"] #tabChamada { display: block !important; }
   body[data-print-mode="all"] #tabRelatorios { display: none !important; }
+  body[data-print-mode="all"] .sheet-doc-copy {
+    display: block !important;
+    page-break-before: always;
+    break-before: page;
+  }
   body[data-print-mode="all"] .chamada-sheets-wrap > .chamada-sheet:first-child {
     page-break-before: always;
     break-before: page;
+  }
+
+  /* Quando "Forçar 1 pág./folha (frente e verso)" está ativo */
+  body.force-simplex .chamada-sheet + .chamada-sheet,
+  body.force-simplex[data-print-mode="all"] .sheet-doc-copy,
+  body.force-simplex[data-print-mode="all"] .chamada-sheets-wrap > .chamada-sheet:first-child {
+    page-break-before: right;
+    break-before: right;
   }
 
   body[data-print-mode="relatorio"] #tabEscala,

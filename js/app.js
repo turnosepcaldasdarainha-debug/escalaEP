@@ -1,4 +1,4 @@
-/* Escala EP v1.2.23 — Interface, Login (Turnos EP), 4 Níveis de Acesso, Sincronização Drive, Diligências, Chamadas, Relatórios e PDF */
+/* Escala EP v1.2.25 — Interface, Login (Turnos EP), 4 Níveis de Acesso, Sincronização Drive, Diligências, Chamadas, Relatórios e PDF */
 (function () {
   'use strict';
 
@@ -6,6 +6,7 @@
   const LOCAL_ESCALA_KEY = 'escala_ep_data_v1';
   const LOCAL_TURNOS_KEY = 'escala_ep_turnos_cache_v1';
   const SESSION_KEY = 'escala_ep_session_v1';
+  const SIMPLEX_KEY = 'escala_ep_force_simplex_v1';
 
   const DEFAULT_EXEC_URL = 'https://script.google.com/macros/s/AKfycbyhES5vW4NKia7WdY8czF-CadZiViqZSixm0RKBe46JwwqKgPQoWurJjHHX2GfEov4pUA/exec';
   const DEFAULT_SECRET = 'k9mP2vL8xQ4nR7zT1wY6jH3';
@@ -125,6 +126,11 @@
 
   function saveLocal(key, val) {
     try { localStorage.setItem(key, JSON.stringify(val)); } catch (e) {}
+  }
+
+  function isForceSimplexEnabled() {
+    const v = localStorage.getItem(SIMPLEX_KEY);
+    return v === null ? true : v === '1';
   }
 
   function showToast(msg) {
@@ -762,6 +768,7 @@
         </tr>
       </table>
 
+      <div class="diurno-highlight-box">
       <div class="section-bar">Elementos de Serviço ao T1, T2 e Horário Rígido (08:00 - 16:00 / 08:00 - 19:00)</div>
       <table class="grid-table">
         <tr>
@@ -886,6 +893,7 @@
           <label for="outrosServicosInput" style="margin-top:4px;">Outros Serviços:</label>
           <textarea id="outrosServicosInput" class="obs-textarea mini-textarea" ${disAttr} placeholder="Outros serviços atribuídos...">${esc(scale.diurno.outrosServicos || '')}</textarea>
         </div>
+      </div>
       </div>
 
       <div class="section-bar">Elementos de Serviço ao T3 (16:00 - 00:00)</div>
@@ -1531,11 +1539,17 @@
     const dateStr = `${d} de ${MONTH_NAMES[m - 1]} de ${y}`;
     const gradDiurno = scale.chefia.gradT2 || scale.chefia.gradT1 || '';
 
+    const forceSimplex = isForceSimplexEnabled();
     const container = document.getElementById('chamadaContainer');
     container.innerHTML = `
-      <div class="no-print" style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px;">
-        <button class="btn btn-accent" id="btnPrintChamadasOnly">🖨️ Imprimir só Folhas de Chamada</button>
-        <button class="btn btn-light" id="btnPrintEscalaAndChamadas">🖨️ Imprimir Escala + Chamadas</button>
+      <div class="no-print" style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:12px;">
+        <button class="btn btn-accent" id="btnPrintEscalaAndChamadas">🖨️ Imprimir Escala (2x) + Chamadas</button>
+        <button class="btn btn-light" id="btnPrintEscalaOnly">🖨️ Imprimir só Escala</button>
+        <button class="btn btn-light" id="btnPrintChamadasOnly">🖨️ Imprimir só Folhas de Chamada</button>
+        <label style="display:inline-flex;align-items:center;gap:5px;font-size:12px;font-weight:600;color:#334155;margin-left:4px;cursor:pointer;">
+          <input type="checkbox" id="chkForceSimplex" ${forceSimplex ? 'checked' : ''} />
+          Forçar 1 pág./folha (frente e verso)
+        </label>
       </div>
       <div class="chamada-sheets-wrap">
         ${buildChamadaCard('T0', 'Serviço de Vigilância T0 (00:00 - 08:00)', analysis.swapDetails.t0, scale.chefia.gradT0, scale, dateStr, analysis.dayInfo, analysis)}
@@ -1713,8 +1727,15 @@
       });
     });
 
-    document.getElementById('btnPrintChamadasOnly').onclick = () => triggerPrint('chamada');
     document.getElementById('btnPrintEscalaAndChamadas').onclick = () => triggerPrint('all');
+    document.getElementById('btnPrintEscalaOnly').onclick = () => triggerPrint('escala');
+    document.getElementById('btnPrintChamadasOnly').onclick = () => triggerPrint('chamada');
+    const chkSimplex = document.getElementById('chkForceSimplex');
+    if (chkSimplex) {
+      chkSimplex.onchange = () => {
+        localStorage.setItem(SIMPLEX_KEY, chkSimplex.checked ? '1' : '0');
+      };
+    }
   }
 
   // ==================== TAB 4: RELATÓRIOS DOS GRADUADOS ====================
@@ -2409,6 +2430,7 @@
   }
 
   function renderRelatoriosTab() {
+    const perms = getPermissions();
     const analysis = EscalaEngine.analyzeDayFromTurnos(turnosState, currentDate, escalaData.profiles, escalaData.days);
     const scale = getOrCreateCurrentDayScale();
     const [y, m, d] = currentDate.split('-').map(Number);
@@ -2836,9 +2858,20 @@
 
   // ==================== IMPRESSÃO / NAVEGAÇÃO ====================
   function triggerPrint(mode) {
+    const oldCopy = document.getElementById('sheetDocCopy');
+    if (oldCopy) oldCopy.remove();
+
     if (mode === 'all') {
       renderEscalaTab();
       renderChamadaTab();
+      const orig = document.getElementById('sheetDoc');
+      if (orig && orig.parentNode) {
+        const copy = orig.cloneNode(true);
+        copy.id = 'sheetDocCopy';
+        copy.classList.add('sheet-doc-copy');
+        copy.querySelectorAll('[id]').forEach((el) => el.removeAttribute('id'));
+        orig.parentNode.insertBefore(copy, orig.nextSibling);
+      }
     } else if (mode === 'chamada') {
       renderChamadaTab();
     } else if (
@@ -2851,6 +2884,7 @@
     } else {
       renderEscalaTab();
     }
+    document.body.classList.toggle('force-simplex', isForceSimplexEnabled());
     document.body.dataset.printMode = mode || 'escala';
     window.print();
   }
@@ -3059,7 +3093,7 @@
         refreshing = true;
         window.location.reload();
       });
-      navigator.serviceWorker.register('./sw.js?v=1.2.23').then((reg) => {
+      navigator.serviceWorker.register('./sw.js?v=1.2.25').then((reg) => {
         reg.update().catch(() => {});
         if (reg.waiting) {
           reg.waiting.postMessage({ type: 'SKIP_WAITING' });

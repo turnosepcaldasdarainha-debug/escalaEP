@@ -1,4 +1,4 @@
-/* Escala EP v1.2.26 — Interface, Login (Turnos EP), 4 Níveis de Acesso, Sincronização Drive, Diligências, Chamadas, Relatórios e PDF */
+/* Escala EP v1.2.27 — Interface, Login (Turnos EP), 4 Níveis de Acesso, Sincronização Drive, Diligências, Chamadas, Relatórios e PDF */
 (function () {
   'use strict';
 
@@ -1862,7 +1862,7 @@
     return null;
   }
 
-  const EXCLUDED_REPORT_ROLES = new Set(['Chefia', 'Graduado de Serviço']);
+  const EXCLUDED_REPORT_ROLES = new Set(['Chefia', 'Chefia/Adjunto', 'Graduado de Serviço']);
 
   function getReportVisibleElements(shiftKey, scale, analysis) {
     const rep = EscalaEngine.ensureReportShape(scale.relatorios[shiftKey], shiftKey);
@@ -3139,7 +3139,7 @@
         refreshing = true;
         window.location.reload();
       });
-      navigator.serviceWorker.register('./sw.js?v=1.2.26').then((reg) => {
+      navigator.serviceWorker.register('./sw.js?v=1.2.27').then((reg) => {
         reg.update().catch(() => {});
         if (reg.waiting) {
           reg.waiting.postMessage({ type: 'SKIP_WAITING' });

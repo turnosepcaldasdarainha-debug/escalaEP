@@ -1,10 +1,11 @@
-/* Escala EP — Motor de Distribuição Automática, Validação e Relatórios (v1.2.23) */
+/* Escala EP — Motor de Distribuição Automática, Validação e Relatórios (v1.2.27) */
 (function (global) {
   'use strict';
 
   const MAIN_ROLES = [
     'Guarda (Geral)',
     'Chefia',
+    'Chefia/Adjunto',
     'Escalador',
     'Graduado de Serviço',
     'Chefe de Ala',
@@ -17,6 +18,7 @@
 
   const NON_POST_ROLES = new Set([
     'Chefia',
+    'Chefia/Adjunto',
     'Escalador',
     'Graduado de Serviço'
   ]);
@@ -1171,7 +1173,7 @@
     // ==================== 1. CHEFIA / ADJUNTO ====================
     const usedDiurno = new Set();
     if (!analysis.isWeekend) {
-      const adjunto = pickFirst(analysis.diurnoAll, usedDiurno, null, (i) => i.mainRole === 'Chefia');
+      const adjunto = pickFirst(analysis.diurnoAll, usedDiurno, null, (i) => i.mainRole === 'Chefia/Adjunto');
       if (adjunto) scale.chefia.adjunto = adjunto.shortName;
     }
 
@@ -1779,7 +1781,7 @@
     const extraRows = Array.isArray(meta.extraRows) ? meta.extraRows : [];
     const elMap = (analysis && analysis.elementInfoMap) || {};
 
-    const EXCLUDED_CHAMADA_ROLES = new Set(['Chefia', 'Graduado de Serviço']);
+    const EXCLUDED_CHAMADA_ROLES = new Set(['Chefia', 'Chefia/Adjunto', 'Graduado de Serviço']);
     const result = baseList
       .filter((info) => !EXCLUDED_CHAMADA_ROLES.has(info.mainRole))
       .map((info) => {

@@ -1,4 +1,4 @@
-/* Escala EP v1.2.25 — Estilos Principais, Relatórios e Impressão A4 (Escala em 1 Folha Ampliada) */
+/* Escala EP v1.2.26 — Estilos Principais, Relatórios e Impressão A4 (Escala em 1 Folha Ampliada) */
 :root {
   --bg: #f1f5f9;
   --card: #ffffff;
@@ -249,6 +249,23 @@ body {
   height: 28px;
   font-size: 13.5px;
   font-weight: 800;
+}
+.post-boxes-row {
+  display: grid;
+  gap: 6px;
+  margin-bottom: 6px;
+}
+.post-row-1 { grid-template-columns: 2fr 2fr 2fr 3fr 1.25fr; }
+.post-row-2 { grid-template-columns: 2fr 2fr 2fr 3fr 1.15fr 1.15fr; }
+.post-row-3 { grid-template-columns: 2fr 4fr 4fr 2fr; }
+.post-box-table {
+  margin-bottom: 0 !important;
+  border: 1.5px solid #0f172a;
+}
+@media (max-width: 720px) {
+  .post-row-1, .post-row-2, .post-row-3 {
+    grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+  }
 }
 .sheet-header {
   display: flex;
@@ -712,9 +729,18 @@ body {
   .sheet-doc {
     page: escala-page;
     border: none;
-    padding: 3.5mm 9mm;
+    padding: 8mm 9mm 5mm 9mm;
     font-size: 9.5px;
     line-height: 1.15;
+  }
+  .sheet-doc .post-boxes-row {
+    gap: 4px;
+    margin-bottom: 3.5px;
+    page-break-inside: avoid;
+  }
+  .sheet-doc .post-box-table {
+    margin-bottom: 0 !important;
+    border: 1.5px solid #0f172a;
   }
   .sheet-doc .diurno-highlight-box {
     border: 2px solid #0f172a;

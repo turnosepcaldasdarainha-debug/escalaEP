@@ -1,4 +1,4 @@
-/* Escala EP v1.2.25 — Interface, Login (Turnos EP), 4 Níveis de Acesso, Sincronização Drive, Diligências, Chamadas, Relatórios e PDF */
+/* Escala EP v1.2.26 — Interface, Login (Turnos EP), 4 Níveis de Acesso, Sincronização Drive, Diligências, Chamadas, Relatórios e PDF */
 (function () {
   'use strict';
 
@@ -770,80 +770,126 @@
 
       <div class="diurno-highlight-box">
       <div class="section-bar">Elementos de Serviço ao T1, T2 e Horário Rígido (08:00 - 16:00 / 08:00 - 19:00)</div>
-      <table class="grid-table">
-        <tr>
-          <th colspan="2">Chefe de Ala</th>
-          <th colspan="2">1.º Piso</th>
-          <th colspan="2">2.º Piso</th>
-          <th colspan="3">Pátio</th>
-          <th>Motorista Dia</th>
-        </tr>
-        <tr>
-          ${renderSlot(scale, 'diurno.chefeAla_1', 'DIURNO', '', 'Chefe de Ala', rp)}
-          ${renderSlot(scale, 'diurno.chefeAla_2', 'DIURNO', '', 'Chefe de Ala (2)', rp)}
-          ${renderSlot(scale, 'diurno.piso1_1', 'DIURNO', 'Zona Prisional 1º Piso', 'Diurno 1º Piso', rp)}
-          ${renderSlot(scale, 'diurno.piso1_2', 'DIURNO', 'Zona Prisional 1º Piso', 'Diurno 1º Piso (2)', rp)}
-          ${renderSlot(scale, 'diurno.piso2_1', 'DIURNO', 'Zona Prisional 2º Piso', 'Diurno 2º Piso', rp)}
-          ${renderSlot(scale, 'diurno.piso2_2', 'DIURNO', 'Zona Prisional 2º Piso', 'Diurno 2º Piso (2)', rp)}
-          ${renderSlot(scale, 'diurno.patio_1', 'DIURNO', 'Pátio', 'Pátio (1)', rp)}
-          ${renderSlot(scale, 'diurno.patio_2', 'DIURNO', 'Pátio', 'Pátio (2)', rp)}
-          ${renderSlot(scale, 'diurno.patio_3', 'DIURNO', 'Pátio', 'Pátio (3)', rp)}
-          ${renderSlot(scale, 'diurno.motoristaDia', 'DIURNO', '', 'Motorista Dia', rp)}
-        </tr>
-      </table>
+      <div class="post-boxes-row post-row-1">
+        <table class="grid-table post-box-table">
+          <tr><th colspan="2">Chefe de Ala</th></tr>
+          <tr>
+            ${renderSlot(scale, 'diurno.chefeAla_1', 'DIURNO', '', 'Chefe de Ala', rp)}
+            ${renderSlot(scale, 'diurno.chefeAla_2', 'DIURNO', '', 'Chefe de Ala (2)', rp)}
+          </tr>
+        </table>
+        <table class="grid-table post-box-table">
+          <tr><th colspan="2">1.º Piso</th></tr>
+          <tr>
+            ${renderSlot(scale, 'diurno.piso1_1', 'DIURNO', 'Zona Prisional 1º Piso', 'Diurno 1º Piso', rp)}
+            ${renderSlot(scale, 'diurno.piso1_2', 'DIURNO', 'Zona Prisional 1º Piso', 'Diurno 1º Piso (2)', rp)}
+          </tr>
+        </table>
+        <table class="grid-table post-box-table">
+          <tr><th colspan="2">2.º Piso</th></tr>
+          <tr>
+            ${renderSlot(scale, 'diurno.piso2_1', 'DIURNO', 'Zona Prisional 2º Piso', 'Diurno 2º Piso', rp)}
+            ${renderSlot(scale, 'diurno.piso2_2', 'DIURNO', 'Zona Prisional 2º Piso', 'Diurno 2º Piso (2)', rp)}
+          </tr>
+        </table>
+        <table class="grid-table post-box-table">
+          <tr><th colspan="3">Pátio</th></tr>
+          <tr>
+            ${renderSlot(scale, 'diurno.patio_1', 'DIURNO', 'Pátio', 'Pátio (1)', rp)}
+            ${renderSlot(scale, 'diurno.patio_2', 'DIURNO', 'Pátio', 'Pátio (2)', rp)}
+            ${renderSlot(scale, 'diurno.patio_3', 'DIURNO', 'Pátio', 'Pátio (3)', rp)}
+          </tr>
+        </table>
+        <table class="grid-table post-box-table">
+          <tr><th>Motorista Dia</th></tr>
+          <tr>
+            ${renderSlot(scale, 'diurno.motoristaDia', 'DIURNO', '', 'Motorista Dia', rp)}
+          </tr>
+        </table>
+      </div>
 
-      <table class="grid-table">
-        <tr>
-          <th colspan="2">CCTV</th>
-          <th colspan="2">Posto 2</th>
-          <th colspan="2">Posto 3</th>
-          <th colspan="3">Portaria</th>
-          <th>Torre 1.º T</th>
-          <th>Torre 2.º T</th>
-        </tr>
-        <tr>
-          ${renderSlot(scale, 'diurno.cctv_1', 'DIURNO', 'CCTV', 'Diurno CCTV', rp)}
-          ${renderSlot(scale, 'diurno.cctv_2', 'DIURNO', 'CCTV', 'Diurno CCTV (2)', rp)}
-          ${renderSlot(scale, 'diurno.posto2_1', 'DIURNO', 'Posto 2', 'Diurno Posto 2', rp)}
-          ${renderSlot(scale, 'diurno.posto2_2', 'DIURNO', 'Posto 2', 'Diurno Posto 2 (2)', rp)}
-          ${renderSlot(scale, 'diurno.posto3_1', 'DIURNO', 'Posto 3', 'Diurno Posto 3', rp)}
-          ${renderSlot(scale, 'diurno.posto3_2', 'DIURNO', 'Posto 3', 'Diurno Posto 3 (2)', rp)}
-          ${renderSlot(scale, 'diurno.portaria_1', 'DIURNO', 'Portaria', 'Diurno Portaria', rp)}
-          ${renderSlot(scale, 'diurno.portaria_2', 'DIURNO', 'Portaria', 'Diurno Portaria (2)', rp)}
-          ${renderSlot(scale, 'diurno.portaria_3', 'DIURNO', 'Portaria', 'Diurno Portaria (3)', rp)}
-          ${renderSlot(scale, 'diurno.torre_t1', 'DIURNO', 'Torre', 'Torre 1º Turno', rp)}
-          ${renderSlot(scale, 'diurno.torre_t2', 'DIURNO', 'Torre', 'Torre 2º Turno', rp)}
-        </tr>
-      </table>
+      <div class="post-boxes-row post-row-2">
+        <table class="grid-table post-box-table">
+          <tr><th colspan="2">CCTV</th></tr>
+          <tr>
+            ${renderSlot(scale, 'diurno.cctv_1', 'DIURNO', 'CCTV', 'Diurno CCTV', rp)}
+            ${renderSlot(scale, 'diurno.cctv_2', 'DIURNO', 'CCTV', 'Diurno CCTV (2)', rp)}
+          </tr>
+        </table>
+        <table class="grid-table post-box-table">
+          <tr><th colspan="2">Posto 2</th></tr>
+          <tr>
+            ${renderSlot(scale, 'diurno.posto2_1', 'DIURNO', 'Posto 2', 'Diurno Posto 2', rp)}
+            ${renderSlot(scale, 'diurno.posto2_2', 'DIURNO', 'Posto 2', 'Diurno Posto 2 (2)', rp)}
+          </tr>
+        </table>
+        <table class="grid-table post-box-table">
+          <tr><th colspan="2">Posto 3</th></tr>
+          <tr>
+            ${renderSlot(scale, 'diurno.posto3_1', 'DIURNO', 'Posto 3', 'Diurno Posto 3', rp)}
+            ${renderSlot(scale, 'diurno.posto3_2', 'DIURNO', 'Posto 3', 'Diurno Posto 3 (2)', rp)}
+          </tr>
+        </table>
+        <table class="grid-table post-box-table">
+          <tr><th colspan="3">Portaria</th></tr>
+          <tr>
+            ${renderSlot(scale, 'diurno.portaria_1', 'DIURNO', 'Portaria', 'Diurno Portaria', rp)}
+            ${renderSlot(scale, 'diurno.portaria_2', 'DIURNO', 'Portaria', 'Diurno Portaria (2)', rp)}
+            ${renderSlot(scale, 'diurno.portaria_3', 'DIURNO', 'Portaria', 'Diurno Portaria (3)', rp)}
+          </tr>
+        </table>
+        <table class="grid-table post-box-table">
+          <tr><th>Torre 1.º T</th></tr>
+          <tr>
+            ${renderSlot(scale, 'diurno.torre_t1', 'DIURNO', 'Torre', 'Torre 1º Turno', rp)}
+          </tr>
+        </table>
+        <table class="grid-table post-box-table">
+          <tr><th>Torre 2.º T</th></tr>
+          <tr>
+            ${renderSlot(scale, 'diurno.torre_t2', 'DIURNO', 'Torre', 'Torre 2º Turno', rp)}
+          </tr>
+        </table>
+      </div>
 
-      <table class="grid-table">
-        <tr>
-          <th colspan="2">Brigadas</th>
-          <th colspan="4">Visitas — Acesso</th>
-          <th colspan="4">Visitas — Parlatório</th>
-          <th colspan="2">Sacos</th>
-        </tr>
-        <tr>
-          <th>MAN</th><th>POLIS</th>
-          <th>M 1ªH</th><th>M 2ªH</th><th>T 1ªH</th><th>T 2ªH</th>
-          <th>M 1ªH</th><th>M 2ªH</th><th>T 1ªH</th><th>T 2ªH</th>
-          <th>Manhã</th><th>Tarde</th>
-        </tr>
-        <tr>
-          ${renderSlot(scale, 'diurno.brigadas.man', 'DIURNO', '', 'Brigada MAN', rp)}
-          ${renderSlot(scale, 'diurno.brigadas.polis', 'DIURNO', '', 'Brigada POLIS', rp)}
-          ${renderSlot(scale, 'diurno.visitas.acesso_m1', 'DIURNO', 'Visitas', 'Visitas Acesso M 1ªH', rp)}
-          ${renderSlot(scale, 'diurno.visitas.acesso_m2', 'DIURNO', 'Visitas', 'Visitas Acesso M 2ªH', rp)}
-          ${renderSlot(scale, 'diurno.visitas.acesso_t1', 'DIURNO', 'Visitas', 'Visitas Acesso T 1ªH', rp)}
-          ${renderSlot(scale, 'diurno.visitas.acesso_t2', 'DIURNO', 'Visitas', 'Visitas Acesso T 2ªH', rp)}
-          ${renderSlot(scale, 'diurno.visitas.parl_m1', 'DIURNO', 'Visitas', 'Parlatório M 1ªH', rp)}
-          ${renderSlot(scale, 'diurno.visitas.parl_m2', 'DIURNO', 'Visitas', 'Parlatório M 2ªH', rp)}
-          ${renderSlot(scale, 'diurno.visitas.parl_t1', 'DIURNO', 'Visitas', 'Parlatório T 1ªH', rp)}
-          ${renderSlot(scale, 'diurno.visitas.parl_t2', 'DIURNO', 'Visitas', 'Parlatório T 2ªH', rp)}
-          ${renderSlot(scale, 'diurno.visitas.sacos_m', 'DIURNO', 'Visitas', 'Sacos Manhã', rp)}
-          ${renderSlot(scale, 'diurno.visitas.sacos_t', 'DIURNO', 'Visitas', 'Sacos Tarde', rp)}
-        </tr>
-      </table>
+      <div class="post-boxes-row post-row-3">
+        <table class="grid-table post-box-table">
+          <tr><th colspan="2">Brigadas</th></tr>
+          <tr><th>MAN</th><th>POLIS</th></tr>
+          <tr>
+            ${renderSlot(scale, 'diurno.brigadas.man', 'DIURNO', '', 'Brigada MAN', rp)}
+            ${renderSlot(scale, 'diurno.brigadas.polis', 'DIURNO', '', 'Brigada POLIS', rp)}
+          </tr>
+        </table>
+        <table class="grid-table post-box-table">
+          <tr><th colspan="4">Visitas — Acesso</th></tr>
+          <tr><th>M 1ªH</th><th>M 2ªH</th><th>T 1ªH</th><th>T 2ªH</th></tr>
+          <tr>
+            ${renderSlot(scale, 'diurno.visitas.acesso_m1', 'DIURNO', 'Visitas', 'Visitas Acesso M 1ªH', rp)}
+            ${renderSlot(scale, 'diurno.visitas.acesso_m2', 'DIURNO', 'Visitas', 'Visitas Acesso M 2ªH', rp)}
+            ${renderSlot(scale, 'diurno.visitas.acesso_t1', 'DIURNO', 'Visitas', 'Visitas Acesso T 1ªH', rp)}
+            ${renderSlot(scale, 'diurno.visitas.acesso_t2', 'DIURNO', 'Visitas', 'Visitas Acesso T 2ªH', rp)}
+          </tr>
+        </table>
+        <table class="grid-table post-box-table">
+          <tr><th colspan="4">Visitas — Parlatório</th></tr>
+          <tr><th>M 1ªH</th><th>M 2ªH</th><th>T 1ªH</th><th>T 2ªH</th></tr>
+          <tr>
+            ${renderSlot(scale, 'diurno.visitas.parl_m1', 'DIURNO', 'Visitas', 'Parlatório M 1ªH', rp)}
+            ${renderSlot(scale, 'diurno.visitas.parl_m2', 'DIURNO', 'Visitas', 'Parlatório M 2ªH', rp)}
+            ${renderSlot(scale, 'diurno.visitas.parl_t1', 'DIURNO', 'Visitas', 'Parlatório T 1ªH', rp)}
+            ${renderSlot(scale, 'diurno.visitas.parl_t2', 'DIURNO', 'Visitas', 'Parlatório T 2ªH', rp)}
+          </tr>
+        </table>
+        <table class="grid-table post-box-table">
+          <tr><th colspan="2">Sacos</th></tr>
+          <tr><th>Manhã</th><th>Tarde</th></tr>
+          <tr>
+            ${renderSlot(scale, 'diurno.visitas.sacos_m', 'DIURNO', 'Visitas', 'Sacos Manhã', rp)}
+            ${renderSlot(scale, 'diurno.visitas.sacos_t', 'DIURNO', 'Visitas', 'Sacos Tarde', rp)}
+          </tr>
+        </table>
+      </div>
 
       <div class="extras-grid">
         <table class="grid-table compact-table">
@@ -3093,7 +3139,7 @@
         refreshing = true;
         window.location.reload();
       });
-      navigator.serviceWorker.register('./sw.js?v=1.2.25').then((reg) => {
+      navigator.serviceWorker.register('./sw.js?v=1.2.26').then((reg) => {
         reg.update().catch(() => {});
         if (reg.waiting) {
           reg.waiting.postMessage({ type: 'SKIP_WAITING' });

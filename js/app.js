@@ -135,8 +135,9 @@
       const elName = el
         ? String(el.scaleName || el.usualName || el.name || '').trim()
         : (elIdStr ? `El.${elIdStr}` : '');
+      const srhTag = el && String(el.srh || '').trim() ? ` · SRH ${String(el.srh).trim()}` : '';
       const elTag = el
-        ? `${el.scaleNum ? `[${el.scaleNum}] ` : ''}${elName}`.trim()
+        ? `${el.scaleNum ? `[${el.scaleNum}] ` : ''}${elName}${srhTag}`.trim()
         : elName;
       const rawShiftTag = String(entry.shiftCode || (parts[2] ? String(parts[2]).split('_')[0] : '')).trim().toUpperCase();
       const shiftTag = rawShiftTag && rawShiftTag !== 'SEM' ? rawShiftTag : '';

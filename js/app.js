@@ -219,8 +219,52 @@
   let currentDate = HorasEPTurnosReader.formatDateISO(new Date());
   let currentTab = 'escala';
   let currentReportShift = 'T0';
+  const UNDO_AUTOFILL_KEY = 'escala_ep_autofill_undo_v1';
   let profilesDirty = false;
   let profilesAutoSaveTimer = null;
+  const autoFillUndoStack = loadAutoFillUndoMap(); // dateISO -> array of previous day snapshots
+
+  function loadAutoFillUndoMap() {
+    try {
+      const raw = localStorage.getItem(UNDO_AUTOFILL_KEY);
+      if (!raw) return new Map();
+      const parsed = JSON.parse(raw);
+      if (!parsed || typeof parsed !== 'object') return new Map();
+      const m = new Map();
+      Object.entries(parsed).forEach(([dKey, arr]) => {
+        if (Array.isArray(arr) && arr.length > 0) {
+          m.set(dKey, arr.slice(-10));
+        }
+      });
+      return m;
+    } catch (e) {
+      return new Map();
+    }
+  }
+
+  function saveAutoFillUndoMap() {
+    try {
+      const obj = {};
+      autoFillUndoStack.forEach((arr, dKey) => {
+        if (Array.isArray(arr) && arr.length > 0) {
+          obj[dKey] = arr.slice(-10);
+        }
+      });
+      localStorage.setItem(UNDO_AUTOFILL_KEY, JSON.stringify(obj));
+    } catch (e) {}
+  }
+
+  function updateAutoFillUndoButtonUI() {
+    const btn = document.getElementById('btnUndoAutoFill');
+    if (!btn) return;
+    const perms = getPermissions();
+    const stack = autoFillUndoStack.get(currentDate) || [];
+    const show = Boolean(perms.canAutoFill && stack.length > 0);
+    btn.classList.toggle('hidden', !show);
+    if (show) {
+      btn.title = `Reverter Auto-Preencher (${stack.length} versão/ões anterior(es) disponível(eis))`;
+    }
+  }
 
   function updateProfilesSaveButtonUI() {
     const btn = document.getElementById('btnSaveProfiles');
@@ -431,6 +475,7 @@
     }
 
     const btnAutoFill = document.getElementById('btnAutoFill');
+    updateAutoFillUndoButtonUI();
     const btnSaveDrive = document.getElementById('btnSaveDrive');
     const btnSaveProfiles = document.getElementById('btnSaveProfiles');
     if (btnAutoFill) btnAutoFill.classList.toggle('hidden', !perms.canAutoFill);
@@ -638,6 +683,7 @@
         updateSyncStatus('Guardado no Drive às ' + new Date().toLocaleTimeString('pt-PT'));
         showToast(isProfilesAutoSave ? 'Perfis guardados automaticamente no Drive!' : 'Escala EP guardada no Google Drive!');
         updateOfficializeUI();
+    updateAutoFillUndoButtonUI();
         const bMeta = window.EscalaBackup ? EscalaBackup.loadMeta() : null;
         if (!isProfilesAutoSave && officializeCurrentDay && bMeta && bMeta.autoDaily) {
           const analysis = EscalaEngine.analyzeDayFromTurnos(turnosState, currentDate, escalaData.profiles, escalaData.days);
@@ -3186,6 +3232,31 @@
     document.getElementById('btnSaveDrive').onclick = () => saveToDrive({ officializeCurrentDay: true });
     document.getElementById('btnSaveProfiles').onclick = () => saveToDrive({ officializeCurrentDay: false });
 
+    const btnUndoAf = document.getElementById('btnUndoAutoFill');
+    if (btnUndoAf) {
+      btnUndoAf.onclick = () => {
+        if (!getPermissions().canAutoFill) return;
+        const stack = autoFillUndoStack.get(currentDate) || [];
+        if (stack.length === 0) {
+          showToast('Não há versão anterior para reverter.');
+          return;
+        }
+        const prevDay = stack.pop();
+        if (stack.length > 0) autoFillUndoStack.set(currentDate, stack);
+        else autoFillUndoStack.delete(currentDate);
+        saveAutoFillUndoMap();
+
+        if (prevDay) {
+          escalaData.days[currentDate] = prevDay;
+        } else {
+          delete escalaData.days[currentDate];
+        }
+        saveLocal(LOCAL_ESCALA_KEY, escalaData);
+        showToast('Escala revertida para a versão anterior ao Auto-Preencher!');
+        renderAll();
+      };
+    }
+
     document.getElementById('btnAutoFill').onclick = () => {
       if (!getPermissions().canAutoFill) return;
       const existing = escalaData.days[currentDate];
@@ -3198,6 +3269,13 @@
       );
 
       const applyProposed = () => {
+        const snapPrev = existing ? JSON.parse(JSON.stringify(existing)) : null;
+        const stack = autoFillUndoStack.get(currentDate) || [];
+        stack.push(snapPrev);
+        if (stack.length > 10) stack.shift();
+        autoFillUndoStack.set(currentDate, stack);
+        saveAutoFillUndoMap();
+
         if (typeof applyEscaladorNotesToScale === 'function') {
           applyEscaladorNotesToScale(proposed, currentDate);
         }
@@ -3211,7 +3289,7 @@
         proposed.updatedAt = Date.now();
         escalaData.days[currentDate] = proposed;
         saveLocal(LOCAL_ESCALA_KEY, escalaData);
-        showToast('Escala preenchida! Clique em "Guardar Drive" para oficializar.');
+        showToast('Escala preenchida! Use "↩ Reverter" se quiser voltar atrás.');
         renderAll();
       };
 

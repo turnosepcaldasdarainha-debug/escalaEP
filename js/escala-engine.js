@@ -1009,7 +1009,16 @@
         masc: hrPool.filter((i) => !['Feminina', 'Impedido', 'Chefe de Ala', 'Motorista'].includes(i.mainRole)),
         fem: hrPool.filter((i) => i.mainRole === 'Feminina'),
         impedidos: hrPool.filter((i) => i.mainRole === 'Impedido'),
-        chefeAla: diurnoAll.filter((i) => i.mainRole === 'Chefe de Ala'),
+        chefeAla: (() => {
+          const baseCa = diurnoAll.filter((i) => i.mainRole === 'Chefe de Ala');
+          if (baseCa.length > 0) return baseCa;
+          const sc = (allDays && allDays[dateISO] && allDays[dateISO].diurno) || {};
+          const rawVals = [sc.chefeAla_1, sc.chefeAla_2].map((v) => String(v || '').trim()).filter(Boolean);
+          return rawVals.map((v) => {
+            const hit = Object.values(elementInfoMap).find((i) => i.label === v || i.shortName === v);
+            return hit || { id: `ca:${v}`, label: v, shortName: v, mainRole: 'Chefe de Ala' };
+          });
+        })(),
         motorista: diurnoAll.filter((i) => i.mainRole === 'Motorista')
       }
     };
@@ -1235,7 +1244,11 @@
     if (gradT2) scale.chefia.gradT2 = gradT2.shortName;
 
     const chefeAla = pickFirst(analysis.diurnoAll, usedDiurno, null, (i) => i.mainRole === 'Chefe de Ala');
-    if (chefeAla) scale.diurno.chefeAla_1 = chefeAla.label;
+    if (chefeAla) {
+      scale.diurno.chefeAla_1 = chefeAla.label;
+      const chefeAla2 = pickFirst(analysis.diurnoAll, usedDiurno, null, (i) => i.mainRole === 'Chefe de Ala');
+      if (chefeAla2) scale.diurno.chefeAla_2 = chefeAla2.label;
+    }
 
     const impPool = analysis.diurnoAll.filter((i) => !usedDiurno.has(i.id) && i.mainRole === 'Impedido');
     const impRotator = makeShiftRotator(impPool, history, reader, 'DIURNO', dateISO, false);

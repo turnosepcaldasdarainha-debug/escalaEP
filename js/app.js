@@ -2164,7 +2164,7 @@
     const isGradOverridden = Boolean(savedGrad && (!defaultGrad || savedGrad.toLowerCase() !== defaultGrad.toLowerCase()));
     const disGradAttr = getPermissions().canEditReportsAndChamada ? '' : 'disabled';
 
-    const gradSigHtml = `<div>O Graduado de Serviço<span class="rel-grad-print" data-rep-grad-print="${shiftKey}">${gradName ? ` (${esc(gradName)})` : ''}</span><span class="rel-grad-ctrl no-print"><select class="rel-grad-select" data-rep-grad="${shiftKey}" ${disGradAttr} title="Alterar Graduado de Serviço deste relatório">${!gradName ? '<option value="" selected>— Selecionar —</option>' : ''}${gradOptions.map((g) => `<option value="${esc(g)}" ${g === gradName ? 'selected' : ''}>${esc(g)}</option>`).join('')}</select><button type="button" class="btn-tiny ${isGradOverridden ? '' : 'hidden'}" data-reset-rel-grad="${shiftKey}" ${disGradAttr} title="Repor Graduado por defeito (${esc(defaultGrad || 'vazio')})">↺</button></span><br/>___________________________________</div>`;
+    const gradSigHtml = `<div>O Graduado de Serviço<span class="rel-grad-print" data-rep-grad-print="${shiftKey}">${gradName ? ` (${esc(gradName)})` : ''}</span><span class="rel-grad-ctrl no-print"><select class="rel-grad-select" data-rep-grad="${shiftKey}" ${disGradAttr} title="Alterar Graduado de Serviço deste relatório">${!gradName ? '<option value="" selected>— Selecionar —</option>' : ''}${gradOptions.map((g) => `<option value="${esc(g)}" ${g === gradName ? 'selected' : ''}>${esc(g)}</option>`).join('')}</select><button type="button" class="btn-tiny ${isGradOverridden ? '' : 'hidden'}" data-reset-rel-grad="${shiftKey}" ${disGradAttr} title="Repor Graduado por defeito (${esc(defaultGrad || 'vazio')})">↺</button></span><br/><span class="rel-sig-line">___________________________________</span></div>`;
 
     const di = analysis.dayInfo;
     const dateLine = `${dateStr} — ${di.weekday}` +
@@ -2494,7 +2494,7 @@
             <p class="rel-place">Estabelecimento Prisional de Caldas da Rainha, ${esc(dateStr)}</p>
             <div class="rel-sigs">
               ${gradSigHtml}
-              <div>O Chefe de Guardas<br/>___________________________________</div>
+              <div>O Chefe de Guardas<br/><span class="rel-sig-line">___________________________________</span></div>
             </div>
           </div>
         </div>
@@ -2609,7 +2609,7 @@
             <p class="rel-place">Estabelecimento Prisional de Caldas da Rainha, ${esc(dateStr)}</p>
             <div class="rel-sigs">
               ${gradSigHtml}
-              <div>O Chefe de Guardas<br/>___________________________________</div>
+              <div>O Chefe de Guardas<br/><span class="rel-sig-line">___________________________________</span></div>
             </div>
           </div>
         </div>

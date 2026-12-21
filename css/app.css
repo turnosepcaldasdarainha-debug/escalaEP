@@ -596,6 +596,15 @@ body {
 
 .rel-footer { margin-top: 12px; font-size: 11px; }
 .rel-place { text-align: center; margin: 0 0 10px; font-weight: 600; }
+.rel-sig-line {
+  display: inline-block;
+  margin-top: 12px;
+}
+@media print {
+  .rel-sig-line {
+    margin-top: 10px;
+  }
+}
 .rel-sigs {
   display: grid;
   grid-template-columns: 1fr 1fr;

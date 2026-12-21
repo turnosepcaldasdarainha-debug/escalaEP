@@ -2403,7 +2403,7 @@
           </div>
 
           <div class="rel-footer">
-            <p class="rel-place">Estabelecimento Prisional Regional de Caldas da Rainha, ${esc(dateStr)}</p>
+            <p class="rel-place">Estabelecimento Prisional de Caldas da Rainha, ${esc(dateStr)}</p>
             <div class="rel-sigs">
               ${gradSigHtml}
               <div>O Chefe de Guardas<br/>___________________________________</div>
@@ -2518,7 +2518,7 @@
           <textarea class="obs-textarea ocorrencias-ta" data-rep="${shiftKey}" data-path="ocorrencias" placeholder="Registe aqui ocorrências relevantes do turno...">${esc(rep.ocorrencias || '')}</textarea>
 
           <div class="rel-footer">
-            <p class="rel-place">Estabelecimento Prisional Regional de Caldas da Rainha, ${esc(dateStr)}</p>
+            <p class="rel-place">Estabelecimento Prisional de Caldas da Rainha, ${esc(dateStr)}</p>
             <div class="rel-sigs">
               ${gradSigHtml}
               <div>O Chefe de Guardas<br/>___________________________________</div>

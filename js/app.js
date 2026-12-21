@@ -2083,7 +2083,6 @@
         if (info && EXCLUDED_REPORT_ROLES.has(info.mainRole)) return false;
         if (shiftKey === 'T1T2') {
           if (info) {
-            if (info.mainRole === 'Escalador') return true;
             return Boolean(info.hasT1 || info.hasT2);
           }
           return /\b(T1|T2)\b/i.test(String(r.turnosText || ''));

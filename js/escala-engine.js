@@ -1,4 +1,4 @@
-/* Escala EP — Motor de Distribuição Automática, Validação e Relatórios (v1.2.20) */
+/* Escala EP — Motor de Distribuição Automática, Validação e Relatórios (v1.2.23) */
 (function (global) {
   'use strict';
 
@@ -372,6 +372,7 @@
     out.savedOnDrive = Boolean(scale.savedOnDrive);
     out.officialized = Boolean(scale.officialized);
     out.autoFilled = Boolean(scale.autoFilled);
+    out.dirty = Boolean(scale.dirty);
     return out;
   }
 

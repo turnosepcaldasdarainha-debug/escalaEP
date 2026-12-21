@@ -1,4 +1,4 @@
-/* Escala EP v1.2.22 — Estilos Principais, Relatórios e Impressão A4 (Escala em 1 Folha Ampliada) */
+/* Escala EP v1.2.23 — Estilos Principais, Relatórios e Impressão A4 (Escala em 1 Folha Ampliada) */
 :root {
   --bg: #f1f5f9;
   --card: #ffffff;
@@ -1020,4 +1020,86 @@ body.readonly-all textarea.obs-textarea {
 
 @media print {
   .login-overlay { display: none !important; }
+}
+
+/* ==================== FAIXA E BOTÃO DE OFICIALIZAÇÃO (v1.2.23) ==================== */
+.officialize-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 10px 14px;
+  margin-bottom: 10px;
+  border-radius: 8px;
+  font-size: 13px;
+  font-weight: 600;
+  border: 1px solid transparent;
+}
+
+.officialize-banner.is-draft {
+  background: var(--warn-bg);
+  border-color: var(--warn-border);
+  color: #92400e;
+}
+
+.officialize-banner.is-dirty {
+  background: #eff6ff;
+  border-color: #3b82f6;
+  color: #1e40af;
+}
+
+.officialize-banner.is-official {
+  background: #ecfdf5;
+  border-color: #10b981;
+  color: #065f46;
+  padding: 6px 12px;
+  font-size: 12px;
+}
+
+.officialize-banner .btn-officialize-now {
+  background: #d97706;
+  color: #fff;
+  border: none;
+  padding: 6px 12px;
+  border-radius: 6px;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.officialize-banner.is-dirty .btn-officialize-now {
+  background: #2563eb;
+}
+
+.officialize-banner .btn-officialize-now:hover {
+  filter: brightness(0.95);
+}
+
+/* Destaque no botão Guardar Drive da barra superior */
+@keyframes pulseSaveDrive {
+  0%   { box-shadow: 0 0 0 0 rgba(245, 158, 11, 0.7); }
+  70%  { box-shadow: 0 0 0 8px rgba(245, 158, 11, 0); }
+  100% { box-shadow: 0 0 0 0 rgba(245, 158, 11, 0); }
+}
+
+#btnSaveDrive.btn-save-attention {
+  background: #d97706 !important;
+  border-color: #f59e0b !important;
+  color: #ffffff !important;
+  animation: pulseSaveDrive 1.8s infinite;
+}
+
+/* Moldura discreta na folha enquanto for rascunho */
+.sheet-doc.draft-sheet {
+  border-top: 4px dashed var(--warn-border);
+}
+
+@media print {
+  .officialize-banner {
+    display: none !important;
+  }
+  .sheet-doc.draft-sheet {
+    border-top: none !important;
+  }
 }

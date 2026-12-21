@@ -1,4 +1,4 @@
-/* Escala EP v1.2.20 — Interface, Login (Turnos EP), 4 Níveis de Acesso, Sincronização Drive, Diligências, Chamadas, Relatórios e PDF */
+/* Escala EP v1.2.23 — Interface, Login (Turnos EP), 4 Níveis de Acesso, Sincronização Drive, Diligências, Chamadas, Relatórios e PDF */
 (function () {
   'use strict';
 
@@ -139,6 +139,69 @@
   function updateSyncStatus(txt) {
     const el = document.getElementById('syncStatusText');
     if (el) el.textContent = txt;
+  }
+
+  function updateOfficializeUI(scaleArg) {
+    const banner = document.getElementById('officializeBanner');
+    const btnSave = document.getElementById('btnSaveDrive');
+    const sheetEl = document.getElementById('sheetDoc');
+    const perms = getPermissions();
+    const scale = scaleArg || escalaData.days[currentDate];
+
+    const isBlank = !scale || Boolean(scale.isBlankDraft);
+    const isOfficial = Boolean(scale && (scale.officialized || scale.savedOnDrive));
+    const isDirty = Boolean(scale && scale.dirty);
+
+    // 1. Destaque no botão Guardar Drive
+    if (btnSave) {
+      if (!isBlank && !isOfficial && perms.canEditEscala) {
+        btnSave.classList.add('btn-save-attention');
+        btnSave.textContent = '💾 Oficializar Drive';
+      } else if (!isBlank && isOfficial && isDirty && perms.canSaveDrive) {
+        btnSave.classList.add('btn-save-attention');
+        btnSave.textContent = '💾 Guardar Drive *';
+      } else {
+        btnSave.classList.remove('btn-save-attention');
+        btnSave.textContent = '💾 Guardar Drive';
+      }
+    }
+
+    // 2. Borda de rascunho na folha
+    if (sheetEl) {
+      sheetEl.classList.toggle('draft-sheet', !isBlank && !isOfficial && perms.canEditEscala);
+    }
+
+    // 3. Faixa visual no topo da Escala Diária (apenas para Admin / Escalador)
+    if (!banner) return;
+    if (!perms.canEditEscala || isBlank) {
+      banner.classList.add('hidden');
+      banner.innerHTML = '';
+      return;
+    }
+
+    banner.classList.remove('hidden', 'is-draft', 'is-dirty', 'is-official');
+
+    if (!isOfficial) {
+      banner.classList.add('is-draft');
+      banner.innerHTML = `
+        <span>⚠️ <strong>Rascunho local — Falta oficializar no Drive.</strong> Esta escala ainda não está guardada no Drive.</span>
+        <button type="button" class="btn-officialize-now" id="btnBannerOfficialize">💾 Oficializar agora</button>
+      `;
+    } else if (isDirty) {
+      banner.classList.add('is-dirty');
+      banner.innerHTML = `
+        <span>ℹ️ <strong>Alterações locais por guardar.</strong> Guarde no Drive para atualizar a escala oficial.</span>
+        <button type="button" class="btn-officialize-now" id="btnBannerOfficialize">💾 Guardar alterações</button>
+      `;
+    } else {
+      banner.classList.add('is-official');
+      banner.innerHTML = `<span>✅ <strong>Escala oficializada no Drive.</strong></span>`;
+    }
+
+    const btnNow = document.getElementById('btnBannerOfficialize');
+    if (btnNow) {
+      btnNow.onclick = () => saveToDrive({ officializeCurrentDay: true });
+    }
   }
 
   // ==================== AUTENTICAÇÃO E PERMISSÕES ====================
@@ -358,6 +421,7 @@
             escalaData.days[dKey].savedOnDrive = true;
             escalaData.days[dKey].officialized = true;
             escalaData.days[dKey].isBlankDraft = false;
+            escalaData.days[dKey].dirty = false;
           }
         });
         saveLocal(LOCAL_ESCALA_KEY, escalaData);
@@ -401,6 +465,7 @@
       escalaData.days[currentDate].isBlankDraft = false;
       escalaData.days[currentDate].savedOnDrive = true;
       escalaData.days[currentDate].officialized = true;
+      escalaData.days[currentDate].dirty = false;
       escalaData.days[currentDate].updatedAt = Date.now();
     }
     const payload = buildOfficialEscalaPayload();
@@ -413,6 +478,7 @@
         saveLocal(LOCAL_ESCALA_KEY, escalaData);
         updateSyncStatus('Guardado no Drive às ' + new Date().toLocaleTimeString('pt-PT'));
         showToast('Escala EP guardada no Google Drive!');
+        updateOfficializeUI();
         const bMeta = window.EscalaBackup ? EscalaBackup.loadMeta() : null;
         if (bMeta && bMeta.autoDaily && bMeta.lastBackupDate !== currentDate) {
           const analysis = EscalaEngine.analyzeDayFromTurnos(turnosState, currentDate, escalaData.profiles, escalaData.days);
@@ -515,6 +581,7 @@
     const perms = getPermissions();
     const analysis = EscalaEngine.analyzeDayFromTurnos(turnosState, currentDate, escalaData.profiles, escalaData.days);
     const scale = getOrCreateCurrentDayScale();
+    updateOfficializeUI(scale);
     const validation = EscalaEngine.validateDayScale(scale, analysis);
     const rp = new Set([
       ...(validation.restrictedPaths || []),
@@ -895,8 +962,10 @@
           setter(el.value);
           scale.isBlankDraft = false;
           scale.manualEdited = true;
+          scale.dirty = true;
           scale.updatedAt = Date.now();
           saveLocal(LOCAL_ESCALA_KEY, escalaData);
+          updateOfficializeUI(scale);
         });
       };
 
@@ -1044,6 +1113,7 @@
         scale.isBlankDraft = false;
         scale.scaleEdited = true;
         scale.manualEdited = true;
+        scale.dirty = true;
         scale.updatedAt = Date.now();
         saveLocal(LOCAL_ESCALA_KEY, escalaData);
       }
@@ -2812,6 +2882,7 @@
       document.getElementById('cfgUrlInput').value = cfg.execUrl;
       document.getElementById('cfgSecretInput').value = cfg.secret;
     }
+    updateOfficializeUI();
   }
 
   async function refreshBackupStatusUI() {
@@ -2890,6 +2961,7 @@
         proposed.manualEdited = true;
         proposed.savedOnDrive = false;
         proposed.officialized = false;
+        proposed.dirty = true;
         proposed.updatedAt = Date.now();
         escalaData.days[currentDate] = proposed;
         saveLocal(LOCAL_ESCALA_KEY, escalaData);
@@ -2987,7 +3059,7 @@
         refreshing = true;
         window.location.reload();
       });
-      navigator.serviceWorker.register('./sw.js?v=1.2.20').then((reg) => {
+      navigator.serviceWorker.register('./sw.js?v=1.2.23').then((reg) => {
         reg.update().catch(() => {});
         if (reg.waiting) {
           reg.waiting.postMessage({ type: 'SKIP_WAITING' });

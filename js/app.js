@@ -33,18 +33,19 @@
 
   function extractTurnosState(raw) {
     if (!raw || typeof raw !== 'object') {
-      return { elements: [], guests: [], schedules: [], swapRules: [], manualOverrides: {}, escaladorShiftNotes: {} };
+      return { elements: [], guests: [], schedules: [], swapRules: [], manualOverrides: {}, escaladorNotes: {}, escaladorShiftNotes: {} };
     }
     const inner = (raw.extra && raw.extra.turnosEpState && typeof raw.extra.turnosEpState === 'object')
       ? raw.extra.turnosEpState
       : raw;
 
-    const escNotes =
-      (inner.escaladorShiftNotes && typeof inner.escaladorShiftNotes === 'object')
-        ? inner.escaladorShiftNotes
-        : ((raw.escaladorShiftNotes && typeof raw.escaladorShiftNotes === 'object')
-          ? raw.escaladorShiftNotes
-          : {});
+    const mergedEscNotes = Object.assign(
+      {},
+      (raw.escaladorShiftNotes && typeof raw.escaladorShiftNotes === 'object') ? raw.escaladorShiftNotes : {},
+      (inner.escaladorShiftNotes && typeof inner.escaladorShiftNotes === 'object') ? inner.escaladorShiftNotes : {},
+      (raw.escaladorNotes && typeof raw.escaladorNotes === 'object') ? raw.escaladorNotes : {},
+      (inner.escaladorNotes && typeof inner.escaladorNotes === 'object') ? inner.escaladorNotes : {}
+    );
 
     return Object.assign({}, inner, {
       elements: Array.isArray(inner.elements) ? inner.elements : (Array.isArray(raw.team) ? raw.team : []),
@@ -52,43 +53,162 @@
       schedules: Array.isArray(inner.schedules) ? inner.schedules : (Array.isArray(raw.schedules) ? raw.schedules : []),
       swapRules: Array.isArray(inner.swapRules) ? inner.swapRules : (Array.isArray(raw.swaps) ? raw.swaps : []),
       manualOverrides: (inner.manualOverrides && typeof inner.manualOverrides === 'object') ? inner.manualOverrides : {},
-      escaladorShiftNotes: escNotes
+      escaladorNotes: mergedEscNotes,
+      escaladorShiftNotes: mergedEscNotes
     });
+  }
+
+  function appendUniqueObsLines(existingText, incomingLines) {
+    const base = String(existingText || '').trim();
+    const cleanIncoming = (Array.isArray(incomingLines) ? incomingLines : [])
+      .map((l) => String(l || '').trim())
+      .filter(Boolean);
+    if (cleanIncoming.length === 0) return { changed: false, value: base };
+
+    const existingSet = new Set(
+      base ? base.split(/\r?\n/).map((l) => l.trim().toLowerCase()).filter(Boolean) : []
+    );
+    const toAppend = [];
+    cleanIncoming.forEach((line) => {
+      const norm = line.toLowerCase();
+      if (!existingSet.has(norm)) {
+        existingSet.add(norm);
+        toAppend.push(line);
+      }
+    });
+    if (toAppend.length === 0) return { changed: false, value: base };
+    return {
+      changed: true,
+      value: base ? `${base}\n${toAppend.join('\n')}` : toAppend.join('\n')
+    };
+  }
+
+  function mapNoteToRelatorioKey(rawTurno, rawShiftCode, elId, dateISO, turnosReaderRef) {
+    const mapCode = (val) => {
+      const c = String(val || '').trim().toUpperCase();
+      if (c === 'T0') return 'T0';
+      if (c === 'T1_T2' || c === 'T1T2' || c === 'T1' || c === 'T2' || c === 'DIURNO' || c === 'DIA' || c === 'PAT') return 'T1T2';
+      if (c === 'T3') return 'T3';
+      return '';
+    };
+
+    const direct = mapCode(rawTurno) || mapCode(rawShiftCode);
+    if (direct) return direct;
+
+    // Fallback: verifica o turno efetivo do elemento nesse dia na Turnos EP
+    if (turnosReaderRef && elId && dateISO) {
+      const items = turnosReaderRef.getDayItemsForElement(Number(elId), dateISO) || [];
+      for (let i = 0; i < items.length; i++) {
+        const mapped = mapCode(items[i] && items[i].code);
+        if (mapped) return mapped;
+      }
+    }
+    return 'T1T2';
   }
 
   function applyEscaladorNotesToScale(scale, dateISO) {
     if (!scale || !dateISO) return false;
-    const notesMap = (turnosState && turnosState.escaladorShiftNotes) || {};
+    const notesMap = Object.assign(
+      {},
+      (turnosState && turnosState.escaladorShiftNotes) || {},
+      (turnosState && turnosState.escaladorNotes) || {}
+    );
     const elements = Array.isArray(turnosState && turnosState.elements) ? turnosState.elements : [];
     const elById = new Map(elements.map((e) => [String(e.id), e]));
 
-    const lines = [];
+    const dayEntries = [];
     Object.entries(notesMap).forEach(([key, entry]) => {
-      if (!entry || typeof entry !== 'object' || !entry.sendToEscalaEp) return;
+      if (!entry || typeof entry !== 'object') return;
+      const sendDiaria = Boolean(entry.sendToEscalaDiaria || entry.sendToEscalaEp);
+      const sendRelatorio = Boolean(entry.sendToRelatorioGraduado);
+      if (!sendDiaria && !sendRelatorio) return;
+
       const text = String(entry.text || '').trim();
       if (!text) return;
 
       const parts = String(key).split('|');
       if (parts[0] !== dateISO) return;
 
-      const el = elById.get(String(parts[1] || ''));
+      const elIdStr = String(parts[1] || '');
+      const el = elById.get(elIdStr);
+      const scaleNumVal = el && window.EscalaEngine ? EscalaEngine.getScaleNumValue(el) : 999999;
+      const elName = el
+        ? String(el.scaleName || el.usualName || el.name || '').trim()
+        : (elIdStr ? `El.${elIdStr}` : '');
       const elTag = el
-        ? `${el.scaleNum ? `[${el.scaleNum}] ` : ''}${el.scaleName || el.name || ''}`.trim()
-        : (parts[1] ? `El.${parts[1]}` : '');
-      const shiftTag = parts[2] ? String(parts[2]).split('_')[0] : '';
-      const prefix = [elTag, shiftTag].filter(Boolean).join(' · ');
-      lines.push(prefix ? `${prefix}: ${text}` : text);
+        ? `${el.scaleNum ? `[${el.scaleNum}] ` : ''}${elName}`.trim()
+        : elName;
+      const rawShiftTag = String(entry.shiftCode || (parts[2] ? String(parts[2]).split('_')[0] : '')).trim().toUpperCase();
+      const shiftTag = rawShiftTag && rawShiftTag !== 'SEM' ? rawShiftTag : '';
+      const formattedLine = elTag
+        ? `${elTag}${shiftTag ? ` (${shiftTag})` : ''}: ${text}`
+        : text;
+
+      dayEntries.push({
+        elIdStr,
+        scaleNumVal,
+        elName,
+        sendDiaria,
+        sendRelatorio,
+        relatorioTurno: entry.relatorioTurno || '',
+        rawShiftTag,
+        formattedLine
+      });
     });
 
-    if (lines.length === 0) return false;
+    if (dayEntries.length === 0) return false;
 
-    const curObs = String(scale.observacoes || '').trim();
-    const existingLines = new Set(curObs.split(/\r?\n/).map((l) => l.trim()).filter(Boolean));
-    const missing = lines.filter((l) => !existingLines.has(l.trim()));
-    if (missing.length === 0) return false;
+    dayEntries.sort((a, b) => {
+      if (a.scaleNumVal !== b.scaleNumVal) return a.scaleNumVal - b.scaleNumVal;
+      return a.elName.localeCompare(b.elName, 'pt', { sensitivity: 'base' });
+    });
 
-    scale.observacoes = curObs ? `${curObs}\n${missing.join('\n')}` : missing.join('\n');
-    return true;
+    let changed = false;
+
+    // 1. Acrescentar nas "Observações:" da Escala Diária (sem apagar o que já existe)
+    const diariaLines = dayEntries.filter((e) => e.sendDiaria).map((e) => e.formattedLine);
+    if (diariaLines.length > 0) {
+      const resDiaria = appendUniqueObsLines(scale.observacoes, diariaLines);
+      if (resDiaria.changed) {
+        scale.observacoes = resDiaria.value;
+        changed = true;
+      }
+    }
+
+    // 2. Acrescentar na "Obs." da Pág. 1 do Relatório do Graduado de Serviço (turno correspondente)
+    const relEntries = dayEntries.filter((e) => e.sendRelatorio);
+    if (relEntries.length > 0) {
+      let turnosReaderRef = null;
+      if (window.HorasEPTurnosReader && typeof HorasEPTurnosReader.createTurnosReader === 'function') {
+        turnosReaderRef = HorasEPTurnosReader.createTurnosReader(turnosState);
+      }
+
+      const relLinesByKey = { T0: [], T1T2: [], T3: [] };
+      relEntries.forEach((item) => {
+        const repKey = mapNoteToRelatorioKey(item.relatorioTurno, item.rawShiftTag, item.elIdStr, dateISO, turnosReaderRef);
+        if (relLinesByKey[repKey]) {
+          relLinesByKey[repKey].push(item.formattedLine);
+        }
+      });
+
+      if (!scale.relatorios || typeof scale.relatorios !== 'object') {
+        scale.relatorios = {};
+      }
+      ['T0', 'T1T2', 'T3'].forEach((repKey) => {
+        if (relLinesByKey[repKey].length === 0) return;
+        const rep = window.EscalaEngine
+          ? EscalaEngine.ensureReportShape(scale.relatorios[repKey], repKey)
+          : (scale.relatorios[repKey] || { obs: '' });
+        const resRep = appendUniqueObsLines(rep.obs, relLinesByKey[repKey]);
+        if (resRep.changed) {
+          rep.obs = resRep.value;
+          scale.relatorios[repKey] = rep;
+          changed = true;
+        }
+      });
+    }
+
+    return changed;
   }
 
   let cfg = loadCfg();
@@ -3035,6 +3155,9 @@
       );
 
       const applyProposed = () => {
+        if (typeof applyEscaladorNotesToScale === 'function') {
+          applyEscaladorNotesToScale(proposed, currentDate);
+        }
         proposed.isBlankDraft = false;
         proposed.autoFilled = true;
         proposed.scaleEdited = true;

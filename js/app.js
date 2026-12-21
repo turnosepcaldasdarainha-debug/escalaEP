@@ -2094,6 +2094,29 @@
       }))
       .filter((r) => !hiddenElSet.has(r.repKey));
 
+    let orderedBaseList = baseList;
+    if (shiftKey === 'T1T2') {
+      const getShiftPriority = (row) => {
+        const info = row && row.elementId ? elMap[String(row.elementId)] : null;
+        const rawTurnos = String((info && Array.isArray(info.codes) ? info.codes.join(' ') : '') || (row && row.turnosText) || '').toUpperCase();
+        const hasT1 = Boolean((info && info.hasT1) || /\bT1\b/.test(rawTurnos));
+        const hasT2 = Boolean((info && info.hasT2) || /\bT2\b/.test(rawTurnos));
+        if (hasT1 && !hasT2) return 0; // T1 (inclui T1 + T3)
+        if (hasT1 && hasT2) return 1;
+        if (hasT2) return 2; // T2
+        return 3;
+      };
+      orderedBaseList = [...baseList].sort((a, b) => {
+        const pa = getShiftPriority(a);
+        const pb = getShiftPriority(b);
+        if (pa !== pb) return pa - pb;
+        const numA = elMap[String(a.elementId)]?.scaleNum ?? 9999;
+        const numB = elMap[String(b.elementId)]?.scaleNum ?? 9999;
+        if (numA !== numB) return numA - numB;
+        return String(a.label || '').localeCompare(String(b.label || ''), 'pt-PT', { numeric: true });
+      });
+    }
+
     const extraEls = (rep.extraElements || []).map((r, idx) => ({
       rowType: 'rep-extra',
       repExtraIdx: idx,
@@ -2102,7 +2125,7 @@
       turnosText: r.turnos || ''
     }));
 
-    return { list: [...baseList, ...extraEls], hiddenElSet };
+    return { list: [...orderedBaseList, ...extraEls], hiddenElSet };
   }
 
   function getDefaultReportGraduado(shiftKey, scale) {

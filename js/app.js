@@ -7,6 +7,11 @@
   const LOCAL_TURNOS_KEY = 'escala_ep_turnos_cache_v1';
   const SESSION_KEY = 'escala_ep_session_v1';
   const SIMPLEX_KEY = 'escala_ep_force_simplex_v1';
+  const SUPABASE_URL = 'https://zauzqdnppzayqwngpaog.supabase.co';
+  const SUPABASE_KEY = 'sb_publishable_gX5hkGh8Ny3tnL2FBDJ-XA_sezNpsM7';
+  const sbClient = (typeof window !== 'undefined' && window.supabase)
+  ? window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY)
+  : null;
 
   const DEFAULT_EXEC_URL = 'https://script.google.com/macros/s/AKfycbyhES5vW4NKia7WdY8czF-CadZiViqZSixm0RKBe46JwwqKgPQoWurJjHHX2GfEov4pUA/exec';
   const DEFAULT_SECRET = 'k9mP2vL8xQ4nR7zT1wY6jH3';
@@ -594,115 +599,207 @@
     return JSON.parse(text);
   }
 
-  async function syncFromDrive() {
-    if (profilesDirty && getPermissions().canSaveDrive) {
-      clearTimeout(profilesAutoSaveTimer);
-      await saveToDrive({ officializeCurrentDay: false, isProfilesAutoSave: true });
-    }
-    showToast('A sincronizar com o Google Drive...');
-    const hint = document.getElementById('loginSyncHint');
-    if (hint) hint.textContent = 'A sincronizar com o Google Drive...';
-    try {
-      const [turnosRes, escalaRes] = await Promise.all([
-        postGAS({ action: 'getAll' }),
-        postGAS({ action: 'getEscala' })
-      ]);
-
-      if (turnosRes && turnosRes.ok && turnosRes.data) {
-        turnosState = extractTurnosState(turnosRes.data);
-        saveLocal(LOCAL_TURNOS_KEY, turnosState);
-      } else if (turnosRes && turnosRes.error) {
-        throw new Error(turnosRes.error);
-      }
-
-      if (escalaRes && escalaRes.ok && escalaRes.escalaData) {
-        escalaData = Object.assign({ profiles: {}, days: {}, _updatedAt: 0 }, escalaRes.escalaData);
-        Object.keys(escalaData.days || {}).forEach((dKey) => {
-          if (escalaData.days[dKey]) {
-            escalaData.days[dKey].savedOnDrive = true;
-            escalaData.days[dKey].officialized = true;
-            escalaData.days[dKey].isBlankDraft = false;
-            escalaData.days[dKey].dirty = false;
-          }
-        });
-        saveLocal(LOCAL_ESCALA_KEY, escalaData);
-      }
-
-      const curDay = escalaData.days[currentDate];
-      if (curDay && curDay.isBlankDraft && !curDay.savedOnDrive && !curDay.officialized) {
-        delete escalaData.days[currentDate];
-      }
-
-      updateSyncStatus(`Sincronizado (${turnosState.elements.length} elementos) às ${new Date().toLocaleTimeString('pt-PT')}`);
-      showToast(`Dados carregados: ${turnosState.elements.length} elementos!`);
-      renderAll();
-    } catch (err) {
-      console.error(err);
-      updateSyncStatus('Erro na sincronização (modo offline)');
-      showToast('Erro ao ligar ao Drive: ' + (err.message || 'verifique a configuração'));
-      applyPermissionsUI();
-    }
+async function syncFromDrive() {
+  if (profilesDirty && getPermissions().canSaveDrive) {
+    clearTimeout(profilesAutoSaveTimer);
+    await saveToDrive({ officializeCurrentDay: false, isProfilesAutoSave: true });
   }
+  if (!sbClient) {
+    showToast('Biblioteca do Supabase não carregada no index.html.');
+    return;
+  }
+  showToast('A sincronizar com o Supabase...');
+  const hint = document.getElementById('loginSyncHint');
+  if (hint) hint.textContent = 'A sincronizar com o Supabase...';
+  try {
+    const [
+      resEl, resGuests, resSch, resSwaps, resManual, resEscNotes,
+      resProfiles, resDays
+    ] = await Promise.all([
+      sbClient.from('elements').select('*'),
+      sbClient.from('guests').select('*'),
+      sbClient.from('schedules').select('*'),
+      sbClient.from('swap_rules').select('*'),
+      sbClient.from('manual_overrides').select('*'),
+      sbClient.from('escalador_notes').select('*'),
+      sbClient.from('escala_profiles').select('*'),
+      sbClient.from('escala_days').select('*')
+    ]);
 
-  function buildOfficialEscalaPayload() {
-    const cleanDays = {};
-    Object.entries(escalaData.days || {}).forEach(([dKey, dayObj]) => {
-      if (!dayObj || typeof dayObj !== 'object') return;
-      if (dayObj.isBlankDraft) return;
-      if (!dayObj.savedOnDrive && !dayObj.officialized) return;
-      cleanDays[dKey] = dayObj;
+    for (const r of [resEl, resGuests, resSch, resSwaps, resManual, resEscNotes, resProfiles, resDays]) {
+      if (r.error) throw r.error;
+    }
+
+    const elements = (resEl.data || []).map((r) => ({
+      id: Number(r.id),
+      name: r.name || '',
+      category: r.category || 'Guarda',
+      scaleNum: r.scale_num || '',
+      scaleName: r.scale_name || '',
+      usualName: r.usual_name || '',
+      srh: r.srh || '',
+      email: r.email || '',
+      level: r.level || '3',
+      password: r.password || ''
+    }));
+
+    const guests = (resGuests.data || []).map((g) => ({
+      id: Number(g.id),
+      name: g.name || '',
+      email: g.email || '',
+      notes: g.notes || '',
+      password: g.password || '',
+      level: g.level || '4',
+      hostElementId: g.host_element_id ? Number(g.host_element_id) : null,
+      preferredElementId: g.preferred_element_id ? Number(g.preferred_element_id) : null,
+      createdByLevel: g.created_by_level || '3'
+    }));
+
+    const schedules = (resSch.data || []).map((s) => ({
+      id: Number(s.id),
+      elementId: Number(s.element_id),
+      startDate: s.start_date,
+      endDate: s.end_date,
+      startCycleIndex: /^\d+$/.test(String(s.start_cycle_index)) ? Number(s.start_cycle_index) : s.start_cycle_index,
+      autoRolling: Boolean(s.auto_rolling)
+    }));
+
+    const swapRules = (resSwaps.data || []).map((r) => r.data).filter(Boolean);
+
+    const manualOverrides = {};
+    (resManual.data || []).forEach((m) => {
+      manualOverrides[m.override_key] = Array.isArray(m.items) ? m.items : [];
     });
-    return Object.assign({}, escalaData, { days: cleanDays });
+
+    const escaladorNotes = {};
+    (resEscNotes.data || []).forEach((en) => {
+      escaladorNotes[en.esc_note_key] = en.payload || {};
+    });
+
+    turnosState = extractTurnosState({
+      elements,
+      guests,
+      schedules,
+      swapRules,
+      manualOverrides,
+      escaladorNotes,
+      escaladorShiftNotes: escaladorNotes
+    });
+    saveLocal(LOCAL_TURNOS_KEY, turnosState);
+
+    const profiles = {};
+    (resProfiles.data || []).forEach((p) => {
+      profiles[String(p.element_id)] = {
+        mainRole: p.main_role || 'Guarda (Geral)',
+        restricted: Array.isArray(p.restricted) ? p.restricted : []
+      };
+    });
+
+    const days = {};
+    (resDays.data || []).forEach((d) => {
+      if (d.data && typeof d.data === 'object') {
+        days[d.date_iso] = Object.assign({}, d.data, {
+          savedOnDrive: true,
+          officialized: true,
+          isBlankDraft: false,
+          dirty: false
+        });
+      }
+    });
+
+    escalaData = { profiles, days, _updatedAt: Date.now() };
+    saveLocal(LOCAL_ESCALA_KEY, escalaData);
+
+    updateSyncStatus(`Supabase OK (${turnosState.elements.length} elementos) às ${new Date().toLocaleTimeString('pt-PT')}`);
+    showToast(`Dados carregados do Supabase: ${turnosState.elements.length} elementos!`);
+    renderAll();
+  } catch (err) {
+    console.error(err);
+    updateSyncStatus('Erro na sincronização Supabase (modo offline)');
+    showToast('Erro ao ligar ao Supabase: ' + (err.message || err));
+    applyPermissionsUI();
+  }
+}
+
+async function saveToDrive(options) {
+  if (!getPermissions().canSaveDrive) {
+    showToast('Sem permissão para guardar.');
+    return;
+  }
+  if (!sbClient) {
+    showToast('Biblioteca do Supabase não carregada.');
+    return;
+  }
+  const opts = options || {};
+  const officializeCurrentDay = opts.officializeCurrentDay !== false;
+  const isProfilesAutoSave = Boolean(opts.isProfilesAutoSave);
+
+  if (officializeCurrentDay && escalaData.days[currentDate]) {
+    escalaData.days[currentDate].isBlankDraft = false;
+    escalaData.days[currentDate].savedOnDrive = true;
+    escalaData.days[currentDate].officialized = true;
+    escalaData.days[currentDate].dirty = false;
+    escalaData.days[currentDate].updatedAt = Date.now();
   }
 
-  async function saveToDrive(options) {
-    if (!getPermissions().canSaveDrive) {
-      showToast('Sem permissão para guardar no Drive.');
-      return;
+  saveLocal(LOCAL_ESCALA_KEY, escalaData);
+  showToast(isProfilesAutoSave ? 'A guardar Perfis no Supabase...' : 'A guardar Escala EP no Supabase...');
+
+  try {
+    // 1. Gravar Perfis e Restrições
+    const profRows = Object.entries(escalaData.profiles || {}).map(([elId, p]) => ({
+      element_id: String(elId),
+      main_role: (p && p.mainRole) || 'Guarda (Geral)',
+      restricted: (p && Array.isArray(p.restricted)) ? p.restricted : [],
+      updated_at: new Date().toISOString()
+    }));
+    if (profRows.length > 0) {
+      const { error } = await sbClient.from('escala_profiles').upsert(profRows, { onConflict: 'element_id' });
+      if (error) throw error;
     }
-    const opts = options || {};
-    const officializeCurrentDay = opts.officializeCurrentDay !== false;
-    const isProfilesAutoSave = Boolean(opts.isProfilesAutoSave);
-    if (officializeCurrentDay && escalaData.days[currentDate]) {
-      escalaData.days[currentDate].isBlankDraft = false;
-      escalaData.days[currentDate].savedOnDrive = true;
-      escalaData.days[currentDate].officialized = true;
-      escalaData.days[currentDate].dirty = false;
-      escalaData.days[currentDate].updatedAt = Date.now();
+
+    // 2. Gravar o dia atual (se oficializado)
+    if (officializeCurrentDay && escalaData.days[currentDate] && !escalaData.days[currentDate].isBlankDraft) {
+      const dayPayload = Object.assign({}, escalaData.days[currentDate], {
+        savedOnDrive: true,
+        officialized: true,
+        isBlankDraft: false,
+        dirty: false
+      });
+      const { error } = await sbClient.from('escala_days').upsert([{
+        date_iso: currentDate,
+        data: dayPayload,
+        officialized: true,
+        updated_at: new Date().toISOString()
+      }], { onConflict: 'date_iso' });
+      if (error) throw error;
     }
-    const payload = buildOfficialEscalaPayload();
+
+    escalaData._updatedAt = Date.now();
+    profilesDirty = false;
+    updateProfilesSaveButtonUI();
     saveLocal(LOCAL_ESCALA_KEY, escalaData);
-    showToast(isProfilesAutoSave ? 'A guardar Perfis no Drive...' : 'A guardar Escala EP no Drive...');
-    try {
-      const res = await postGAS({ action: 'saveEscala', escalaData: payload });
-      if (res && res.ok) {
-        escalaData._updatedAt = res._updatedAt || Date.now();
-        profilesDirty = false;
-        updateProfilesSaveButtonUI();
-        saveLocal(LOCAL_ESCALA_KEY, escalaData);
-        updateSyncStatus('Guardado no Drive às ' + new Date().toLocaleTimeString('pt-PT'));
-        showToast(isProfilesAutoSave ? 'Perfis guardados automaticamente no Drive!' : 'Escala EP guardada no Google Drive!');
-        updateOfficializeUI();
+    updateSyncStatus('Guardado no Supabase às ' + new Date().toLocaleTimeString('pt-PT'));
+    showToast(isProfilesAutoSave ? 'Perfis guardados automaticamente no Supabase!' : 'Escala EP guardada no Supabase!');
+    updateOfficializeUI();
     updateAutoFillUndoButtonUI();
-        const bMeta = window.EscalaBackup ? EscalaBackup.loadMeta() : null;
-        if (!isProfilesAutoSave && officializeCurrentDay && bMeta && bMeta.autoDaily) {
-          const analysis = EscalaEngine.analyzeDayFromTurnos(turnosState, currentDate, escalaData.profiles, escalaData.days);
-          const scale = getOrCreateCurrentDayScale();
-          EscalaBackup.performBackup({ escalaData, turnosState, dateISO: currentDate, scale, analysis, promptIfMissing: false, overwriteExisting: true })
-            .then((r) => {
-              if (r && r.mode === 'folder') showToast(`Backup + Excel atualizados em "${r.folderName}"!`);
-              refreshBackupStatusUI();
-            })
-            .catch(() => {});
-        }
-      } else {
-        showToast('Erro ao guardar: ' + ((res && res.error) || 'desconhecido'));
-      }
-    } catch (err) {
-      console.error(err);
-      showToast('Guardado localmente (sem ligação ao Drive).');
+
+    const bMeta = window.EscalaBackup ? EscalaBackup.loadMeta() : null;
+    if (!isProfilesAutoSave && officializeCurrentDay && bMeta && bMeta.autoDaily) {
+      const analysis = EscalaEngine.analyzeDayFromTurnos(turnosState, currentDate, escalaData.profiles, escalaData.days);
+      const scale = getOrCreateCurrentDayScale();
+      EscalaBackup.performBackup({ escalaData, turnosState, dateISO: currentDate, scale, analysis, promptIfMissing: false, overwriteExisting: true })
+        .then((r) => {
+          if (r && r.mode === 'folder') showToast(`Backup + Excel atualizados em "${r.folderName}"!`);
+          refreshBackupStatusUI();
+        })
+        .catch(() => {});
     }
+  } catch (err) {
+    console.error(err);
+    showToast('Erro ao guardar no Supabase (guardado localmente): ' + (err.message || err));
   }
+}
 
   function getOrCreateCurrentDayScale() {
     let createdBlank = false;

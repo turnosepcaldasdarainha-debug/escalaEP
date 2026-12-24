@@ -1320,7 +1320,8 @@
         usedDiurno.add(a.id);
         usedDiurno.add(b.id);
         if (abValid && baValid) {
-          if (rotator.compare('diurno.piso1', a, b) <= 0) {
+          const cmpScale = (a.scaleNum - b.scaleNum) || a.label.localeCompare(b.label, 'pt-PT');
+          if (cmpScale <= 0) {
             firstPisoEl = a;
             secondPisoEl = b;
           } else {
@@ -1340,7 +1341,18 @@
       const chosen = candidates.slice(0, maxCount).map((c) => c.info);
       chosen.forEach((el) => usedDiurno.add(el.id));
       if (chosen.length === 2) {
-        if (canP1(chosen[1]) && canP2(chosen[0])) {
+        const abValid = canP1(chosen[0]) && canP2(chosen[1]);
+        const baValid = canP1(chosen[1]) && canP2(chosen[0]);
+        if (abValid && baValid) {
+          const cmpScale = (chosen[0].scaleNum - chosen[1].scaleNum) || chosen[0].label.localeCompare(chosen[1].label, 'pt-PT');
+          if (cmpScale <= 0) {
+            firstPisoEl = chosen[0];
+            secondPisoEl = chosen[1];
+          } else {
+            firstPisoEl = chosen[1];
+            secondPisoEl = chosen[0];
+          }
+        } else if (baValid) {
           firstPisoEl = chosen[1];
           secondPisoEl = chosen[0];
         } else {
@@ -1708,8 +1720,11 @@
     );
 
     if (zpCarryoverT1T3.length >= 1) {
-      const c1 = zpCarryoverT1T3[0];
-      const c2 = zpCarryoverT1T3[1] || c1;
+      const sortedCarry = [...zpCarryoverT1T3].sort(
+        (a, b) => a.scaleNum - b.scaleNum || a.label.localeCompare(b.label, 'pt-PT')
+      );
+      const c1 = sortedCarry[0];
+      const c2 = sortedCarry[1] || c1;
       scale.t3.piso1_1 = c1.label;
       scale.t3.piso2_1 = c2.label;
       usedT3.add(c1.id);

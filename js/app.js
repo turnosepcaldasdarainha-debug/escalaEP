@@ -892,35 +892,57 @@ async function saveToDrive(options) {
 
     const sidebarEl = document.getElementById('sidebarShifts');
     if (sidebarEl && perms.canViewSidebar) {
-      const renderGroup = (title, hdrClass, list, assignedSet, mpBlockKey) => {
+      const renderChip = (info, assignedSet, mpMap) => {
+        const isAlloc = assignedSet.has(info.label) || assignedSet.has(info.shortName);
+        const isExempt = EscalaEngine.isNonPostRole(info.mainRole);
+        const chipCls = isAlloc ? 'allocated' : (isExempt ? 'exempt' : 'unallocated');
+        const roleBadge = info.mainRole !== 'Guarda (Geral)' ? `<span class="role-tag">${esc(info.mainRole)}</span>` : '';
+        const mp = mpMap[info.id];
+        const mpBadge = (mp && mp.count >= 2)
+          ? `<span class="multi-tag" title="${esc(mp.posts.join(', '))}">${mp.count} postos</span>`
+          : '';
+        return `<span class="el-chip ${chipCls}" title="${esc(info.el.name)}${isExempt && !isAlloc ? ' (não ocupa posto por defeito)' : ''}">
+          <strong>${esc(info.label)}</strong> ${esc(info.shortName)} ${roleBadge}${mpBadge}
+        </span>`;
+      };
+
+      const renderGroup = (title, hdrClass, list, assignedSet, mpBlockKey, isDiurno) => {
         const mpMap = (validation.multiPost && validation.multiPost[mpBlockKey]) || {};
-        const chips = list.length
-          ? list.map((info) => {
-              const isAlloc = assignedSet.has(info.label) || assignedSet.has(info.shortName);
-              const isExempt = EscalaEngine.isNonPostRole(info.mainRole);
-              const chipCls = isAlloc ? 'allocated' : (isExempt ? 'exempt' : 'unallocated');
-              const roleBadge = info.mainRole !== 'Guarda (Geral)' ? `<span class="role-tag">${esc(info.mainRole)}</span>` : '';
-              const mp = mpMap[info.id];
-              const mpBadge = (mp && mp.count >= 2)
-                ? `<span class="multi-tag" title="${esc(mp.posts.join(', '))}">${mp.count} postos</span>`
-                : '';
-              return `<span class="el-chip ${chipCls}" title="${esc(info.el.name)}${isExempt && !isAlloc ? ' (não ocupa posto por defeito)' : ''}">
-                <strong>${esc(info.label)}</strong> ${esc(info.shortName)} ${roleBadge}${mpBadge}
-              </span>`;
-            }).join('')
+        const topLabel = isDiurno ? 'Chefia / Adjunto' : 'Graduado de Serviço';
+        const isTopRole = (info) => isDiurno
+          ? (info.mainRole === 'Chefia' || info.mainRole === 'Chefia/Adjunto')
+          : (info.mainRole === 'Graduado de Serviço');
+
+        const topList = list.filter(isTopRole);
+        const elemList = list.filter((info) => !isTopRole(info));
+
+        const topChips = topList.length
+          ? topList.map((info) => renderChip(info, assignedSet, mpMap)).join('')
+          : '<span style="color:#94a3b8;font-size:11px;">—</span>';
+
+        const elemChips = elemList.length
+          ? elemList.map((info) => renderChip(info, assignedSet, mpMap)).join('')
           : '<span style="color:#94a3b8;font-size:12px;">Sem elementos</span>';
+
         return `<div class="shift-group">
-          <div class="shift-group-hdr ${hdrClass}"><span>${esc(title)}</span><span>${list.length}</span></div>
-          <div class="el-chip-list">${chips}</div>
+          <div class="shift-group-hdr ${hdrClass}"><span>${esc(title)}</span><span>${topList.length} + ${elemList.length}</span></div>
+          <div class="sidebar-subhdr" style="font-size:11px;font-weight:700;color:#475569;padding:4px 8px 2px;background:#f8fafc;border-bottom:1px solid #e2e8f0;display:flex;justify-content:space-between;">
+            <span>${esc(topLabel)}</span><span>${topList.length}</span>
+          </div>
+          <div class="el-chip-list" style="padding-bottom:4px;">${topChips}</div>
+          <div class="sidebar-subhdr" style="font-size:11px;font-weight:700;color:#475569;padding:4px 8px 2px;background:#f8fafc;border-top:1px solid #e2e8f0;border-bottom:1px solid #e2e8f0;display:flex;justify-content:space-between;">
+            <span>Elementos</span><span>${elemList.length}</span>
+          </div>
+          <div class="el-chip-list">${elemChips}</div>
         </div>`;
       };
 
       sidebarEl.innerHTML =
-        renderGroup('T0 (00:00 - 08:00)', 'hdr-t0', analysis.byShift.T0, validation.assigned.T0, 'T0') +
-        renderGroup('T1 (08:00 - 16:00)', 'hdr-t1', analysis.byShift.T1, validation.assigned.DIURNO, 'DIURNO') +
-        renderGroup('T2 (08:00 - 19:00)', 'hdr-t2', analysis.byShift.T2, validation.assigned.DIURNO, 'DIURNO') +
-        renderGroup('Diurno (Horário Rígido)', 'hdr-diurno', analysis.byShift.DIURNO, validation.assigned.DIURNO, 'DIURNO') +
-        renderGroup('T3 (16:00 - 00:00)', 'hdr-t3', analysis.byShift.T3, validation.assigned.T3, 'T3');
+        renderGroup('T0 (00:00 - 08:00)', 'hdr-t0', analysis.byShift.T0, validation.assigned.T0, 'T0', false) +
+        renderGroup('T1 (08:00 - 16:00)', 'hdr-t1', analysis.byShift.T1, validation.assigned.DIURNO, 'DIURNO', false) +
+        renderGroup('T2 (08:00 - 19:00)', 'hdr-t2', analysis.byShift.T2, validation.assigned.DIURNO, 'DIURNO', false) +
+        renderGroup('T3 (16:00 - 00:00)', 'hdr-t3', analysis.byShift.T3, validation.assigned.T3, 'T3', false) +
+        renderGroup('Diurno (Horário Rígido)', 'hdr-diurno', analysis.byShift.DIURNO, validation.assigned.DIURNO, 'DIURNO', true);
     }
 
     const warnBox = document.getElementById('warningsBox');

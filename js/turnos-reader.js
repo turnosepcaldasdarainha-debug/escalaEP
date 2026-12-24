@@ -1,4 +1,4 @@
-/* Horas EP — Motor de Leitura de Escalas e Trocas da Turnos EP (v1.4.1) */
+/* Horas EP — Motor de Leitura de Escalas e Trocas da Turnos EP (v1.4.2) */
 (function (global) {
   'use strict';
 
@@ -572,10 +572,14 @@
           items = remaining.filter((it) => it.code !== 'O');
         };
 
+        const hasSwapFolgaFromCerta = items.some((it) => it && it.swapFolga);
+
         if (isSameDayAccumulation) {
           if (dateISO === dataTroca && shift2CodesList.length > 0) {
             if (elId === el1) {
-              items = ensureElementHasOwnBaseShiftOnDate(items, elId, dateISO, shift2CodesList[0]);
+              if (!hasSwapFolgaFromCerta) {
+                items = ensureElementHasOwnBaseShiftOnDate(items, elId, dateISO, shift2CodesList[0]);
+              }
               items = items.filter((it) => it.code !== 'O');
               shift2CodesList.forEach((sc2) => {
                 items.push({
@@ -596,7 +600,9 @@
             if (elId === el1) {
               replaceCededWithFolgaOrCard(shift1CodesList, e2Obj, e1Obj, name2, `Troca: ${name2} faz ${shift1CodesList.join('+')}`);
             } else if (elId === el2) {
-              items = ensureElementHasOwnBaseShiftOnDate(items, elId, dateISO, shift1CodesList[0]);
+              if (!hasSwapFolgaFromCerta) {
+                items = ensureElementHasOwnBaseShiftOnDate(items, elId, dateISO, shift1CodesList[0]);
+              }
               items = items.filter((it) => it.code !== 'O');
               shift1CodesList.forEach((sc1) => {
                 const idxExisting = items.findIndex((it) => it.code === sc1 && !it.isCededNormalCard);
@@ -610,7 +616,9 @@
           }
           if (dataDestroca && dateISO === dataDestroca && shift2CodesList.length > 0) {
             if (elId === el1) {
-              items = ensureElementHasOwnBaseShiftOnDate(items, elId, dateISO, shift2CodesList[0]);
+              if (!hasSwapFolgaFromCerta) {
+                items = ensureElementHasOwnBaseShiftOnDate(items, elId, dateISO, shift2CodesList[0]);
+              }
               items = items.filter((it) => it.code !== 'O');
               shift2CodesList.forEach((sc2) => {
                 items.push({ code: sc2, swapped: true, isNormalSwap: true, doerEl: e1Obj, ownerEl: e2Obj, note: `Destroca: faz ${sc2} de ${name2}` });

@@ -1,4 +1,4 @@
-/* Horas EP — Motor de Leitura de Escalas e Trocas da Turnos EP (v1.4.0) */
+/* Horas EP — Motor de Leitura de Escalas e Trocas da Turnos EP (v1.4.1) */
 (function (global) {
   'use strict';
 
@@ -627,6 +627,12 @@
 
     function getDayItemsForElement(elementId, dateISO) {
       const manualBaseToday = getManualItemsForElement(elementId, dateISO);
+      // Se o Escalador fez override manual explícito neste dia, respeita-o sempre (mesmo havendo trocas)
+      if (manualBaseToday !== null && manualBaseToday.some((it) => it && it.escaladorOverride)) {
+        return manualBaseToday.filter(
+          (it) => it && CORE_SHIFT_KEYS.includes(String(it.code || '').toUpperCase())
+        );
+      }
       const computedToday = getComputedDayItemsForElement(elementId, dateISO);
       const useComputedToday = manualBaseToday === null || hasSwapOverrideOnDate(elementId, dateISO);
       const list = useComputedToday ? computedToday : manualBaseToday;

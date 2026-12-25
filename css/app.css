@@ -1,4 +1,4 @@
-/* Escala EP v1.2.27 — Estilos Principais, Relatórios e Impressão A4 (Escala em 1 Folha Ampliada) */
+/* Escala EP v1.2.30 — Estilos Principais, Relatórios e Impressão A4 (Escala em 1 Folha Ampliada) */
 :root {
   --bg: #f1f5f9;
   --card: #ffffff;
@@ -551,6 +551,11 @@ body {
 .rep-inp:focus { background: #eff6ff; }
 .rep-inp.center { text-align: center; }
 .rep-inp.bold-inp { font-weight: 700; }
+.rep-rot-select {
+  cursor: pointer;
+  text-align-last: center;
+  padding: 1px 0;
+}
 .rep-num-inp {
   width: 72px;
   border: 1px solid #cbd5e1;
@@ -967,6 +972,15 @@ body {
   .obs-textarea { border: 1px solid #64748b; min-height: 28px; font-size: 9px; }
   .ocorrencias-ta { min-height: 90px; }
   .stat-input, .rep-num-inp, .rep-stat-inp { border: none; background: transparent; }
+  .rep-rot-select {
+    appearance: none;
+    -webkit-appearance: none;
+    -moz-appearance: none;
+    border: none;
+    background: transparent;
+    padding: 0;
+    color: #0f172a;
+  }
   .chamada-pick-cell { cursor: default; background: transparent !important; }
   .chamada-replaced-row { background: transparent !important; }
   input::placeholder, textarea::placeholder { color: transparent !important; }

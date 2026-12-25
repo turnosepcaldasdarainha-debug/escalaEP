@@ -1,4 +1,4 @@
-/* Escala EP v1.2.28 — Interface, Login (Turnos EP), 4 Níveis de Acesso, Sincronização Drive, Diligências, Chamadas, Relatórios e PDF */
+/* Escala EP v1.2.30 — Interface, Login (Turnos EP), 4 Níveis de Acesso, Sincronização Drive, Diligências, Chamadas, Relatórios e PDF */
 (function () {
   'use strict';
 
@@ -612,6 +612,10 @@ async function syncFromDrive() {
   const hint = document.getElementById('loginSyncHint');
   if (hint) hint.textContent = 'A sincronizar com o Supabase...';
   try {
+    const minDateISO = HorasEPTurnosReader.addDaysISO(
+      HorasEPTurnosReader.formatDateISO(new Date()),
+      -90
+    );
     const [
       resEl, resGuests, resSch, resSwaps, resManual, resEscNotes,
       resProfiles, resDays
@@ -623,7 +627,7 @@ async function syncFromDrive() {
       sbClient.from('manual_overrides').select('*'),
       sbClient.from('escalador_notes').select('*'),
       sbClient.from('escala_profiles').select('*'),
-      sbClient.from('escala_days').select('*')
+      sbClient.from('escala_days').select('*').or(`date_iso.gte.${minDateISO},date_iso.eq.${currentDate}`)
     ]);
 
     for (const r of [resEl, resGuests, resSch, resSwaps, resManual, resEscNotes, resProfiles, resDays]) {
@@ -746,16 +750,18 @@ async function saveToDrive(options) {
   showToast(isProfilesAutoSave ? 'A guardar Perfis no Supabase...' : 'A guardar Escala EP no Supabase...');
 
   try {
-    // 1. Gravar Perfis e Restrições
-    const profRows = Object.entries(escalaData.profiles || {}).map(([elId, p]) => ({
-      element_id: String(elId),
-      main_role: (p && p.mainRole) || 'Guarda (Geral)',
-      restricted: (p && Array.isArray(p.restricted)) ? p.restricted : [],
-      updated_at: new Date().toISOString()
-    }));
-    if (profRows.length > 0) {
-      const { error } = await sbClient.from('escala_profiles').upsert(profRows, { onConflict: 'element_id' });
-      if (error) throw error;
+    // 1. Gravar Perfis e Restrições (apenas se houver alterações ou gravação explícita de perfis)
+    if (profilesDirty || !officializeCurrentDay) {
+      const profRows = Object.entries(escalaData.profiles || {}).map(([elId, p]) => ({
+        element_id: String(elId),
+        main_role: (p && p.mainRole) || 'Guarda (Geral)',
+        restricted: (p && Array.isArray(p.restricted)) ? p.restricted : [],
+        updated_at: new Date().toISOString()
+      }));
+      if (profRows.length > 0) {
+        const { error } = await sbClient.from('escala_profiles').upsert(profRows, { onConflict: 'element_id' });
+        if (error) throw error;
+      }
     }
 
     // 2. Gravar o dia atual (se oficializado)
@@ -800,6 +806,93 @@ async function saveToDrive(options) {
     showToast('Erro ao guardar no Supabase (guardado localmente): ' + (err.message || err));
   }
 }
+
+  // ==================== SUPABASE REALTIME ====================
+  let realtimeChannel = null;
+  let realtimeTurnosTimer = null;
+
+  function scheduleTurnosRealtimeRefresh() {
+    clearTimeout(realtimeTurnosTimer);
+    realtimeTurnosTimer = setTimeout(() => {
+      syncFromDrive();
+    }, 500);
+  }
+
+  function setupSupabaseRealtime() {
+    if (!sbClient || realtimeChannel) return;
+
+    realtimeChannel = sbClient
+      .channel('escala-ep-realtime')
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'escala_days' },
+        (payload) => {
+          if (payload.eventType === 'DELETE') {
+            const oldDate = payload.old && payload.old.date_iso;
+            if (oldDate && escalaData.days[oldDate]) {
+              delete escalaData.days[oldDate];
+              saveLocal(LOCAL_ESCALA_KEY, escalaData);
+              if (oldDate === currentDate) renderAll();
+            }
+            return;
+          }
+
+          const row = payload.new;
+          if (!row || !row.date_iso || !row.data) return;
+
+          const existing = escalaData.days[row.date_iso];
+          if (row.date_iso === currentDate && existing && existing.dirty) {
+            showToast('⚠️ A escala deste dia foi atualizada por outro utilizador. Clique em Sincronizar para ver.');
+            return;
+          }
+
+          escalaData.days[row.date_iso] = Object.assign({}, row.data, {
+            savedOnDrive: true,
+            officialized: true,
+            isBlankDraft: false,
+            dirty: false
+          });
+          escalaData._updatedAt = Date.now();
+          saveLocal(LOCAL_ESCALA_KEY, escalaData);
+
+          updateSyncStatus(`Atualizado em tempo real às ${new Date().toLocaleTimeString('pt-PT')}`);
+          if (row.date_iso === currentDate) {
+            renderAll();
+          }
+        }
+      )
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'escala_profiles' },
+        (payload) => {
+          if (profilesDirty) return;
+
+          if (payload.eventType === 'DELETE') {
+            const oldId = payload.old && String(payload.old.element_id);
+            if (oldId) delete escalaData.profiles[oldId];
+          } else if (payload.new && payload.new.element_id) {
+            escalaData.profiles[String(payload.new.element_id)] = {
+              mainRole: payload.new.main_role || 'Guarda (Geral)',
+              restricted: Array.isArray(payload.new.restricted) ? payload.new.restricted : []
+            };
+          }
+
+          saveLocal(LOCAL_ESCALA_KEY, escalaData);
+          updateSyncStatus(`Perfis atualizados às ${new Date().toLocaleTimeString('pt-PT')}`);
+          renderAll();
+        }
+      )
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'manual_overrides' }, scheduleTurnosRealtimeRefresh)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'swap_rules' }, scheduleTurnosRealtimeRefresh)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'escalador_notes' }, scheduleTurnosRealtimeRefresh)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'schedules' }, scheduleTurnosRealtimeRefresh)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'elements' }, scheduleTurnosRealtimeRefresh)
+      .subscribe((status) => {
+        if (status === 'SUBSCRIBED') {
+          console.log('[Supabase Realtime] Ligado com sucesso.');
+        }
+      });
+  }
 
   function getOrCreateCurrentDayScale() {
     let createdBlank = false;
@@ -2452,14 +2545,34 @@ async function saveToDrive(options) {
             <th>Hora</th><th>Posto</th><th>Nº</th>
             <th>Hora</th><th>Posto</th><th>Nº</th>
           </tr>
-          ${rep.rotacoes.map((row, idx) => `
-            <tr style="height:23px;">
-              ${['c0', 'c1', 'c2', 'c3'].map((ck) => `
-                <td style="width:7%;"><input class="rep-inp center" data-rep="${shiftKey}" data-path="rotacoes.${idx}.${ck}.hora" value="${esc(row[ck].hora)}" /></td>
-                <td style="width:11%;"><input class="rep-inp center" data-rep="${shiftKey}" data-path="rotacoes.${idx}.posto" value="${esc(row.posto)}" /></td>
-                <td style="width:7%;"><input class="rep-inp center bold-inp" data-rep="${shiftKey}" data-path="rotacoes.${idx}.${ck}.elem" value="${esc(row[ck].elem)}" /></td>
-              `).join('')}
-            </tr>`).join('')}
+          ${(() => {
+            const rotScaleOptions = [];
+            const seenRotLbl = new Set();
+            list.forEach((item) => {
+              const lbl = String((item && item.label) || '').trim();
+              if (lbl && !seenRotLbl.has(lbl)) {
+                seenRotLbl.add(lbl);
+                rotScaleOptions.push(lbl);
+              }
+            });
+            return rep.rotacoes.map((row, idx) => `
+              <tr style="height:23px;">
+                ${['c0', 'c1', 'c2', 'c3'].map((ck) => {
+                  const curVal = String((row[ck] && row[ck].elem) || '').trim();
+                  const opts = rotScaleOptions.slice();
+                  if (curVal && !seenRotLbl.has(curVal)) opts.push(curVal);
+                  return `
+                    <td style="width:7%;"><input class="rep-inp center" data-rep="${shiftKey}" data-path="rotacoes.${idx}.${ck}.hora" value="${esc(row[ck].hora)}" /></td>
+                    <td style="width:11%;"><input class="rep-inp center" data-rep="${shiftKey}" data-path="rotacoes.${idx}.posto" value="${esc(row.posto)}" /></td>
+                    <td style="width:7%;">
+                      <select class="rep-inp rep-rot-select center bold-inp" data-rep="${shiftKey}" data-path="rotacoes.${idx}.${ck}.elem" ${disGradAttr}>
+                        <option value="" ${!curVal ? 'selected' : ''}></option>
+                        ${opts.map((lbl) => `<option value="${esc(lbl)}" ${lbl === curVal ? 'selected' : ''}>${esc(lbl)}</option>`).join('')}
+                      </select>
+                    </td>`;
+                }).join('')}
+              </tr>`).join('');
+          })()}
         </table>`;
     }
 
@@ -2910,21 +3023,83 @@ async function saveToDrive(options) {
       });
     });
 
+    const handleRepFieldUpdate = (inp) => {
+      const sk = inp.dataset.rep;
+      const path = inp.dataset.path;
+      setNested(scale.relatorios[sk], path, inp.value);
+      scale.manualEdited = true;
+      scale.dirty = true;
+      scale.updatedAt = Date.now();
+      saveLocal(LOCAL_ESCALA_KEY, escalaData);
+      if (/^rotacoes\.\d+\.posto$/.test(path)) {
+        container.querySelectorAll(`[data-rep="${sk}"][data-path="${path}"]`).forEach((peer) => {
+          if (peer !== inp) peer.value = inp.value;
+        });
+      }
+      if (inp.dataset.popCalc) {
+        refreshPopTotalsUI(inp.dataset.popCalc, scale);
+      }
+    };
+
     container.querySelectorAll('[data-rep][data-path]').forEach((inp) => {
-      inp.addEventListener('input', () => {
+      const evtName = inp.tagName === 'SELECT' ? 'change' : 'input';
+      inp.addEventListener(evtName, () => handleRepFieldUpdate(inp));
+    });
+
+    // Navegação com Enter no "Movimento da População Prisional" -> passa para a linha seguinte
+    const POP_VERTICAL_ORDER = [
+      'pop.piso1',
+      'pop.piso2',
+      'pop.camarata',
+      'pop.celasAdmissao',
+      'pop.celaDisciplinar',
+      'pop.casaSaida',
+      'pop.casaRegimeAberto',
+      'pop.noutrosEp',
+      'pop.saidasPrecarias',
+      'pop.hospitalizados',
+      'pop.evadidos',
+      'pop.transitos'
+    ];
+
+    container.querySelectorAll('input[data-rep][data-path^="pop."]').forEach((inp) => {
+      inp.addEventListener('keydown', (e) => {
+        if (e.key !== 'Enter') return;
+        e.preventDefault();
         const sk = inp.dataset.rep;
         const path = inp.dataset.path;
-        setNested(scale.relatorios[sk], path, inp.value);
-        scale.manualEdited = true;
-        scale.updatedAt = Date.now();
-        saveLocal(LOCAL_ESCALA_KEY, escalaData);
-        if (/^rotacoes\.\d+\.posto$/.test(path)) {
-          container.querySelectorAll(`[data-rep="${sk}"][data-path="${path}"]`).forEach((peer) => {
-            if (peer !== inp) peer.value = inp.value;
-          });
+        let nextPath = null;
+
+        if (path === 'pop.transporte') {
+          nextPath = 'pop.entrados.0.nome';
+        } else {
+          const movMatch = path.match(/^pop\.(entrados|saidos)\.(\d+)\.(nome|local|cela)$/);
+          if (movMatch) {
+            const listName = movMatch[1];
+            const idx = Number(movMatch[2]);
+            const field = movMatch[3];
+            const candidate = `pop.${listName}.${idx + 1}.${field}`;
+            if (container.querySelector(`input[data-rep="${sk}"][data-path="${candidate}"]`)) {
+              nextPath = candidate;
+            } else if (listName === 'entrados') {
+              nextPath = `pop.saidos.0.${field}`;
+            } else {
+              nextPath = 'pop.piso1';
+            }
+          } else {
+            const vIdx = POP_VERTICAL_ORDER.indexOf(path);
+            if (vIdx !== -1 && vIdx + 1 < POP_VERTICAL_ORDER.length) {
+              nextPath = POP_VERTICAL_ORDER[vIdx + 1];
+            }
+          }
         }
-        if (inp.dataset.popCalc) {
-          refreshPopTotalsUI(inp.dataset.popCalc, scale);
+
+        if (nextPath) {
+          const nextEl = container.querySelector(`input[data-rep="${sk}"][data-path="${nextPath}"]`);
+          if (nextEl) {
+            nextEl.focus();
+            if (typeof nextEl.select === 'function') nextEl.select();
+          }
         }
       });
     });
@@ -3037,11 +3212,28 @@ async function saveToDrive(options) {
           }
         }
 
+        const { list } = getReportVisibleElements(sk, scale, analysis);
         const countEl = document.getElementById(`relServCount-${sk}`);
         if (countEl) {
-          const { list } = getReportVisibleElements(sk, scale, analysis);
           countEl.textContent = String(countFilledChamadaRows(list));
         }
+        // Atualizar elevadores das Rotações com os números de escala atualizados
+        const updatedLbls = [];
+        const seenUpdated = new Set();
+        list.forEach((item) => {
+          const lbl = String((item && item.label) || '').trim();
+          if (lbl && !seenUpdated.has(lbl)) {
+            seenUpdated.add(lbl);
+            updatedLbls.push(lbl);
+          }
+        });
+        container.querySelectorAll(`select.rep-rot-select[data-rep="${sk}"]`).forEach((sel) => {
+          const curVal = String(sel.value || '').trim();
+          const opts = updatedLbls.slice();
+          if (curVal && !seenUpdated.has(curVal)) opts.push(curVal);
+          sel.innerHTML = `<option value="" ${!curVal ? 'selected' : ''}></option>` +
+            opts.map((lbl) => `<option value="${esc(lbl)}" ${lbl === curVal ? 'selected' : ''}>${esc(lbl)}</option>`).join('');
+        });
 
         scale.manualEdited = true;
         scale.updatedAt = Date.now();
@@ -3524,7 +3716,7 @@ async function saveToDrive(options) {
         refreshing = true;
         window.location.reload();
       });
-      navigator.serviceWorker.register('./sw.js?v=1.2.28').then((reg) => {
+      navigator.serviceWorker.register('./sw.js?v=1.2.30').then((reg) => {
         reg.update().catch(() => {});
         if (reg.waiting) {
           reg.waiting.postMessage({ type: 'SKIP_WAITING' });
@@ -3544,6 +3736,7 @@ async function saveToDrive(options) {
 
     renderAll();
     syncFromDrive();
+    setupSupabaseRealtime();
   }
 
   document.addEventListener('DOMContentLoaded', init);

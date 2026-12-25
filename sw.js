@@ -1,4 +1,4 @@
-const CACHE_NAME = 'escala-ep-v1-2-34';
+const CACHE_NAME = 'escala-ep-v1-2-36';
 const ASSETS = [
   './',
   './index.html',
@@ -26,6 +26,7 @@ self.addEventListener('activate', (e) => {
 });
 self.addEventListener('fetch', (e) => {
   if (e.request.method !== 'GET') return;
+  if (!e.request.url.startsWith(self.location.origin)) return;
   e.respondWith(
     fetch(e.request, { cache: 'no-store' }).catch(() => caches.match(e.request))
   );

@@ -1,4 +1,4 @@
-/* Escala EP v1.2.31 — Interface, Login (Turnos EP), 4 Níveis de Acesso, Sincronização Drive, Diligências, Chamadas, Relatórios e PDF */
+/* Escala EP v1.2.32 — Interface, Login (Turnos EP), 4 Níveis de Acesso, Sincronização Drive, Diligências, Chamadas, Relatórios e PDF */
 (function () {
   'use strict';
 
@@ -807,6 +807,118 @@ async function saveToDrive(options) {
   }
 }
 
+  function getReportShortLabel(shiftKey) {
+    if (shiftKey === 'T0') return 'T0';
+    if (shiftKey === 'T3') return 'T3';
+    return 'T1 e T2';
+  }
+
+  function updateReportSaveButtonsUI(shiftKey) {
+    const sk = shiftKey || currentReportShift;
+    const scale = escalaData.days[currentDate];
+    const rep = scale && scale.relatorios && scale.relatorios[sk];
+    const isDirty = Boolean(rep && rep._dirty);
+    const label = getReportShortLabel(sk);
+
+    document.querySelectorAll(`[data-save-rel="${sk}"]`).forEach((btn) => {
+      btn.classList.toggle('btn-save-attention', isDirty);
+      btn.textContent = isDirty
+        ? `💾 Guardar Relatório ${label} *`
+        : `💾 Guardar Relatório ${label}`;
+    });
+  }
+
+  async function saveSingleReportToSupabase(shiftKey) {
+    const perms = getPermissions();
+    if (!perms.canEditReportsAndChamada || !perms.canSaveDrive) {
+      showToast('Sem permissão para guardar relatórios.');
+      return;
+    }
+    if (!sbClient) {
+      showToast('Biblioteca do Supabase não carregada.');
+      return;
+    }
+
+    const sk = shiftKey || currentReportShift;
+    const label = getReportShortLabel(sk);
+    const scale = getOrCreateCurrentDayScale();
+    const localRep = EscalaEngine.ensureReportShape(scale.relatorios[sk], sk);
+    const cleanRep = Object.assign({}, JSON.parse(JSON.stringify(localRep)), {
+      _dirty: false,
+      _savedAt: Date.now()
+    });
+
+    scale.relatorios[sk] = cleanRep;
+    saveLocal(LOCAL_ESCALA_KEY, escalaData);
+    showToast(`A guardar Relatório ${label} no Supabase...`);
+
+    try {
+      // 1. Ler a versão mais recente do dia no Supabase para não sobrescrever a Escala nem os relatórios dos outros turnos
+      const { data: remoteRow, error: fetchErr } = await sbClient
+        .from('escala_days')
+        .select('data, officialized')
+        .eq('date_iso', currentDate)
+        .maybeSingle();
+      if (fetchErr) throw fetchErr;
+
+      let mergedDay;
+      let isOfficial;
+      if (remoteRow && remoteRow.data && typeof remoteRow.data === 'object') {
+        mergedDay = EscalaEngine.ensureDayScaleShape(remoteRow.data, currentDate);
+        mergedDay.relatorios[sk] = cleanRep;
+        isOfficial = Boolean(remoteRow.officialized || mergedDay.officialized);
+        mergedDay.savedOnDrive = true;
+        mergedDay.officialized = isOfficial;
+        mergedDay.isBlankDraft = false;
+        mergedDay.dirty = false;
+      } else {
+        mergedDay = EscalaEngine.ensureDayScaleShape(scale, currentDate);
+        mergedDay.relatorios[sk] = cleanRep;
+        isOfficial = Boolean(mergedDay.officialized);
+        mergedDay.savedOnDrive = true;
+        mergedDay.isBlankDraft = false;
+        mergedDay.dirty = false;
+      }
+      mergedDay.updatedAt = Date.now();
+
+      // 2. Gravar apenas o relatório atualizado no registo do dia
+      const { error: upsertErr } = await sbClient.from('escala_days').upsert([{
+        date_iso: currentDate,
+        data: mergedDay,
+        officialized: isOfficial,
+        updated_at: new Date().toISOString()
+      }], { onConflict: 'date_iso' });
+      if (upsertErr) throw upsertErr;
+
+      // 3. Atualizar estado local preservando eventuais alterações locais noutros relatórios ainda por guardar
+      const prevRelatorios = (escalaData.days[currentDate] && escalaData.days[currentDate].relatorios) || {};
+      ['T0', 'T1T2', 'T3'].forEach((otherSk) => {
+        if (otherSk !== sk && prevRelatorios[otherSk] && prevRelatorios[otherSk]._dirty) {
+          mergedDay.relatorios[otherSk] = prevRelatorios[otherSk];
+        }
+      });
+      const anyOtherReportDirty = ['T0', 'T1T2', 'T3'].some(
+        (k) => mergedDay.relatorios[k] && mergedDay.relatorios[k]._dirty
+      );
+      mergedDay.dirty = anyOtherReportDirty;
+
+      escalaData.days[currentDate] = mergedDay;
+      escalaData._updatedAt = Date.now();
+      saveLocal(LOCAL_ESCALA_KEY, escalaData);
+
+      updateSyncStatus(`Relatório ${label} guardado no Supabase às ${new Date().toLocaleTimeString('pt-PT')}`);
+      showToast(`Relatório ${label} guardado no Supabase!`);
+      updateReportSaveButtonsUI(sk);
+      updateOfficializeUI();
+    } catch (err) {
+      console.error(err);
+      scale.relatorios[sk]._dirty = true;
+      saveLocal(LOCAL_ESCALA_KEY, escalaData);
+      updateReportSaveButtonsUI(sk);
+      showToast(`Erro ao guardar Relatório ${label} (guardado localmente): ` + (err.message || err));
+    }
+  }
+
   // ==================== SUPABASE REALTIME ====================
   let realtimeChannel = null;
   let realtimeTurnosTimer = null;
@@ -842,13 +954,35 @@ async function saveToDrive(options) {
 
           const existing = escalaData.days[row.date_iso];
           if (row.date_iso === currentDate && existing && existing.dirty) {
+            // Se o utilizador está apenas a editar um relatório, preserva esse relatório e atualiza o resto
+            const dirtyReps = ['T0', 'T1T2', 'T3'].filter(
+              (k) => existing.relatorios && existing.relatorios[k] && existing.relatorios[k]._dirty
+            );
+            if (!existing.scaleEdited && dirtyReps.length > 0) {
+              const incoming = EscalaEngine.ensureDayScaleShape(row.data, row.date_iso);
+              dirtyReps.forEach((k) => {
+                incoming.relatorios[k] = existing.relatorios[k];
+              });
+              incoming.savedOnDrive = true;
+              incoming.officialized = Boolean(row.officialized || incoming.officialized);
+              incoming.isBlankDraft = false;
+              incoming.dirty = true;
+              escalaData.days[row.date_iso] = incoming;
+              escalaData._updatedAt = Date.now();
+              saveLocal(LOCAL_ESCALA_KEY, escalaData);
+              updateSyncStatus(`Atualizado em tempo real às ${new Date().toLocaleTimeString('pt-PT')}`);
+              if (currentTab !== 'relatorios' || !dirtyReps.includes(currentReportShift)) {
+                renderAll();
+              }
+              return;
+            }
             showToast('⚠️ A escala deste dia foi atualizada por outro utilizador. Clique em Sincronizar para ver.');
             return;
           }
 
           escalaData.days[row.date_iso] = Object.assign({}, row.data, {
             savedOnDrive: true,
-            officialized: true,
+            officialized: Boolean(row.officialized || row.data.officialized),
             isBlankDraft: false,
             dirty: false
           });
@@ -2169,9 +2303,7 @@ async function saveToDrive(options) {
           btn.classList.toggle('hidden', !isOv);
         });
 
-        scale.manualEdited = true;
-        scale.updatedAt = Date.now();
-        saveLocal(LOCAL_ESCALA_KEY, escalaData);
+        markReportDirty(sk);
       });
     });
 
@@ -2866,6 +2998,11 @@ async function saveToDrive(options) {
               <div>O Chefe de Guardas<br/><span class="rel-sig-line">___________________________________</span></div>
             </div>
           </div>
+          ${getPermissions().canEditReportsAndChamada && getPermissions().canSaveDrive
+            ? `<div class="no-print" style="margin-top:12px;padding-top:10px;border-top:1px solid #e2e8f0;display:flex;justify-content:flex-end;">
+                <button type="button" class="btn btn-green btn-save-report" data-save-rel="${shiftKey}">💾 Guardar Relatório ${esc(getReportShortLabel(shiftKey))}</button>
+              </div>`
+            : ''}
         </div>
       </div>`;
   }
@@ -2932,7 +3069,9 @@ async function saveToDrive(options) {
     ['piso1', 'piso2', 'camarata', 'celasAdmissao', 'celaDisciplinar', 'casaSaida', 'casaRegimeAberto', 'noutrosEp', 'saidasPrecarias', 'hospitalizados', 'evadidos', 'transitos'].forEach((f) => {
       targetPop[f] = found.pop[f] || '';
     });
+    scale.relatorios[shiftKey]._dirty = true;
     scale.manualEdited = true;
+    scale.dirty = true;
     saveLocal(LOCAL_ESCALA_KEY, escalaData);
     showToast(`Efetivo copiado de ${srcLabel}!`);
     renderRelatoriosTab();
@@ -3000,6 +3139,9 @@ async function saveToDrive(options) {
             </button>`).join('')}
         </div>
         <div class="rel-actions">
+          ${perms.canEditReportsAndChamada && perms.canSaveDrive
+            ? `<button type="button" class="btn btn-green btn-save-report" data-save-rel="${currentReportShift}">💾 Guardar Relatório ${esc(getReportShortLabel(currentReportShift))}</button>`
+            : ''}
           <button type="button" class="btn btn-light" id="btnSyncRelFromScale">🔄 Atualizar da Escala</button>
           <button type="button" class="btn btn-light" id="btnCopyPrevPop">📋 Copiar Efetivo Anterior</button>
           <button type="button" class="btn btn-accent" id="btnPrintRelP1">🖨️ Pág. 1</button>
@@ -3023,14 +3165,20 @@ async function saveToDrive(options) {
       });
     });
 
-    const handleRepFieldUpdate = (inp) => {
-      const sk = inp.dataset.rep;
-      const path = inp.dataset.path;
-      setNested(scale.relatorios[sk], path, inp.value);
+    const markReportDirty = (sk) => {
+      if (scale.relatorios[sk]) scale.relatorios[sk]._dirty = true;
       scale.manualEdited = true;
       scale.dirty = true;
       scale.updatedAt = Date.now();
       saveLocal(LOCAL_ESCALA_KEY, escalaData);
+      updateReportSaveButtonsUI(sk);
+    };
+
+    const handleRepFieldUpdate = (inp) => {
+      const sk = inp.dataset.rep;
+      const path = inp.dataset.path;
+      setNested(scale.relatorios[sk], path, inp.value);
+      markReportDirty(sk);
       if (/^rotacoes\.\d+\.posto$/.test(path)) {
         container.querySelectorAll(`[data-rep="${sk}"][data-path="${path}"]`).forEach((peer) => {
           if (peer !== inp) peer.value = inp.value;
@@ -3134,6 +3282,44 @@ async function saveToDrive(options) {
       });
     });
 
+    // Navegação com Enter em "Mudanças de Cela" -> funciona como TAB (direita -> próxima linha à esquerda)
+    const CELA_FIELD_ORDER = ['nome', 'de', 'para', 'motivo'];
+    container.querySelectorAll('input[data-rep][data-path^="mudancasCela."]').forEach((inp) => {
+      inp.addEventListener('keydown', (e) => {
+        if (e.key !== 'Enter') return;
+        e.preventDefault();
+        const sk = inp.dataset.rep;
+        const path = inp.dataset.path;
+        const m = path.match(/^mudancasCela\.(\d+)\.(nome|de|para|motivo)$/);
+        if (!m) return;
+        const idx = Number(m[1]);
+        const field = m[2];
+        const fIdx = CELA_FIELD_ORDER.indexOf(field);
+        let nextEl = null;
+
+        if (fIdx !== -1 && fIdx + 1 < CELA_FIELD_ORDER.length) {
+          const nextPath = `mudancasCela.${idx}.${CELA_FIELD_ORDER[fIdx + 1]}`;
+          nextEl = container.querySelector(`input[data-rep="${sk}"][data-path="${nextPath}"]`);
+        } else {
+          const nextRowPath = `mudancasCela.${idx + 1}.nome`;
+          nextEl = container.querySelector(`input[data-rep="${sk}"][data-path="${nextRowPath}"]`)
+            || container.querySelector(`textarea[data-rep="${sk}"][data-path="ocorrencias"]`);
+        }
+
+        if (nextEl) {
+          nextEl.focus();
+          if (typeof nextEl.select === 'function') nextEl.select();
+        }
+      });
+    });
+
+    container.querySelectorAll('[data-save-rel]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        saveSingleReportToSupabase(btn.dataset.saveRel);
+      });
+    });
+    updateReportSaveButtonsUI(currentReportShift);
+
     container.querySelectorAll('[data-add-mov]').forEach((btn) => {
       btn.addEventListener('click', () => {
         const [sk, listName] = btn.dataset.addMov.split('.');
@@ -3158,7 +3344,9 @@ async function saveToDrive(options) {
       scale.relatorios[currentReportShift] = EscalaEngine.syncReportFromScale(
         scale.relatorios[currentReportShift], currentReportShift, scale, analysis, true
       );
+      scale.relatorios[currentReportShift]._dirty = true;
       scale.manualEdited = true;
+      scale.dirty = true;
       saveLocal(LOCAL_ESCALA_KEY, escalaData);
       showToast('Postos e rotações atualizados a partir da escala!');
       renderRelatoriosTab();
@@ -3746,7 +3934,7 @@ async function saveToDrive(options) {
         refreshing = true;
         window.location.reload();
       });
-      navigator.serviceWorker.register('./sw.js?v=1.2.31').then((reg) => {
+      navigator.serviceWorker.register('./sw.js?v=1.2.32').then((reg) => {
         reg.update().catch(() => {});
         if (reg.waiting) {
           reg.waiting.postMessage({ type: 'SKIP_WAITING' });

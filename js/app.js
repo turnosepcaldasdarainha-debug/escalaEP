@@ -1,4 +1,4 @@
-/* Escala EP v1.2.30 — Interface, Login (Turnos EP), 4 Níveis de Acesso, Sincronização Drive, Diligências, Chamadas, Relatórios e PDF */
+/* Escala EP v1.2.31 — Interface, Login (Turnos EP), 4 Níveis de Acesso, Sincronização Drive, Diligências, Chamadas, Relatórios e PDF */
 (function () {
   'use strict';
 
@@ -3062,12 +3062,39 @@ async function saveToDrive(options) {
       'pop.transitos'
     ];
 
+    const MOV_FIELD_ORDER = ['nome', 'local', 'cela'];
+
     container.querySelectorAll('input[data-rep][data-path^="pop."]').forEach((inp) => {
       inp.addEventListener('keydown', (e) => {
-        if (e.key !== 'Enter') return;
-        e.preventDefault();
         const sk = inp.dataset.rep;
         const path = inp.dataset.path;
+        const vIdx = POP_VERTICAL_ORDER.indexOf(path);
+
+        // No Conto dos Reclusos (campos numéricos): setas Cima/Baixo navegam entre linhas sem alterar o número
+        if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
+          if (path === 'pop.transporte' || vIdx !== -1) {
+            e.preventDefault();
+            let targetPath = null;
+            if (path === 'pop.transporte') {
+              if (e.key === 'ArrowDown') targetPath = 'pop.piso1';
+            } else if (e.key === 'ArrowUp') {
+              targetPath = vIdx > 0 ? POP_VERTICAL_ORDER[vIdx - 1] : 'pop.transporte';
+            } else if (e.key === 'ArrowDown') {
+              if (vIdx + 1 < POP_VERTICAL_ORDER.length) targetPath = POP_VERTICAL_ORDER[vIdx + 1];
+            }
+            if (targetPath) {
+              const targetEl = container.querySelector(`input[data-rep="${sk}"][data-path="${targetPath}"]`);
+              if (targetEl) {
+                targetEl.focus();
+                if (typeof targetEl.select === 'function') targetEl.select();
+              }
+            }
+          }
+          return;
+        }
+
+        if (e.key !== 'Enter') return;
+        e.preventDefault();
         let nextPath = null;
 
         if (path === 'pop.transporte') {
@@ -3075,22 +3102,25 @@ async function saveToDrive(options) {
         } else {
           const movMatch = path.match(/^pop\.(entrados|saidos)\.(\d+)\.(nome|local|cela)$/);
           if (movMatch) {
+            // Entrados / Saídos: Enter funciona como TAB (direita -> próxima linha à esquerda)
             const listName = movMatch[1];
             const idx = Number(movMatch[2]);
             const field = movMatch[3];
-            const candidate = `pop.${listName}.${idx + 1}.${field}`;
-            if (container.querySelector(`input[data-rep="${sk}"][data-path="${candidate}"]`)) {
-              nextPath = candidate;
-            } else if (listName === 'entrados') {
-              nextPath = `pop.saidos.0.${field}`;
+            const fIdx = MOV_FIELD_ORDER.indexOf(field);
+            if (fIdx !== -1 && fIdx + 1 < MOV_FIELD_ORDER.length) {
+              nextPath = `pop.${listName}.${idx}.${MOV_FIELD_ORDER[fIdx + 1]}`;
             } else {
-              nextPath = 'pop.piso1';
+              const nextRowNome = `pop.${listName}.${idx + 1}.nome`;
+              if (container.querySelector(`input[data-rep="${sk}"][data-path="${nextRowNome}"]`)) {
+                nextPath = nextRowNome;
+              } else if (listName === 'entrados') {
+                nextPath = 'pop.saidos.0.nome';
+              } else {
+                nextPath = 'pop.piso1';
+              }
             }
-          } else {
-            const vIdx = POP_VERTICAL_ORDER.indexOf(path);
-            if (vIdx !== -1 && vIdx + 1 < POP_VERTICAL_ORDER.length) {
-              nextPath = POP_VERTICAL_ORDER[vIdx + 1];
-            }
+          } else if (vIdx !== -1 && vIdx + 1 < POP_VERTICAL_ORDER.length) {
+            nextPath = POP_VERTICAL_ORDER[vIdx + 1];
           }
         }
 
@@ -3716,7 +3746,7 @@ async function saveToDrive(options) {
         refreshing = true;
         window.location.reload();
       });
-      navigator.serviceWorker.register('./sw.js?v=1.2.30').then((reg) => {
+      navigator.serviceWorker.register('./sw.js?v=1.2.31').then((reg) => {
         reg.update().catch(() => {});
         if (reg.waiting) {
           reg.waiting.postMessage({ type: 'SKIP_WAITING' });

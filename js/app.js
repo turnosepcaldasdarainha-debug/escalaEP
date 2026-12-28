@@ -1,4 +1,4 @@
-/* Escala EP v1.2.32 — Interface, Login (Turnos EP), 4 Níveis de Acesso, Sincronização Drive, Diligências, Chamadas, Relatórios e PDF */
+/* Escala EP v1.2.33 — Interface, Login (Turnos EP), 4 Níveis de Acesso, Sincronização Drive, Diligências, Chamadas, Relatórios e PDF */
 (function () {
   'use strict';
 
@@ -536,38 +536,56 @@
     const pass = document.getElementById('loginPassword').value;
     if (errEl) errEl.classList.add('hidden');
 
-    let users = getTurnosUsersList();
-    if (users.length === 0) {
-      await syncFromDrive();
-      users = getTurnosUsersList();
+    const showErr = (msg) => {
+      if (!errEl) return;
+      errEl.textContent = msg;
+      errEl.classList.remove('hidden');
+    };
+
+    if (!sbClient) {
+      return showErr('Ligação ao Supabase indisponível.');
+    }
+    if (!email) {
+      return showErr('Introduza o seu email.');
     }
 
-    const user = users.find((u) => String(u.email || '').trim().toLowerCase() === email);
-    if (!user) {
-      if (errEl) {
-        errEl.textContent = 'Email não encontrado na Turnos EP.';
-        errEl.classList.remove('hidden');
+    let loginRes = null;
+    try {
+      const { data, error } = await sbClient.rpc('rpc_login', {
+        p_email: email,
+        p_password: pass
+      });
+      if (error) {
+        return showErr(error.message || 'Erro ao validar credenciais no servidor.');
       }
-      return;
+      loginRes = data;
+    } catch (err) {
+      return showErr('Falha de rede ao contactar o servidor.');
     }
 
-    const stored = getUserStoredPassword(user);
-    const passHash = await sha256Hex(pass);
-    const valid = stored !== '' && (pass === stored || passHash === stored.toLowerCase());
-
-    if (!valid) {
-      if (errEl) {
-        errEl.textContent = 'Palavra-passe incorreta.';
-        errEl.classList.remove('hidden');
-      }
-      return;
+    if (!loginRes || !loginRes.ok) {
+      return showErr((loginRes && loginRes.error) || 'Credenciais inválidas.');
     }
 
+    if (loginRes.needsPasswordSetup) {
+      return showErr('Esta conta ainda não tem palavra-passe definida. Entre primeiro na app Turnos EP para definir a sua palavra-passe.');
+    }
+
+    if (getTurnosUsersList().length === 0) {
+      await syncFromDrive(true);
+    }
+    const matchedUser = getTurnosUsersList().find(
+      (u) => Number(u.id) === Number(loginRes.id) && String(u.email || '').trim().toLowerCase() === email
+    ) || getTurnosUsersList().find(
+      (u) => String(u.email || '').trim().toLowerCase() === email
+    );
+
+    const resolvedLevel = normalizeRoleLevel(loginRes.level || (matchedUser ? getUserStoredLevel(matchedUser) : '3'));
     currentUser = {
-      id: user.id,
-      email: user.email,
-      name: user.scaleName || user.name || user.email,
-      level: getUserStoredLevel(user)
+      id: Number(loginRes.id),
+      email: String(loginRes.email || email).trim(),
+      name: (matchedUser && (matchedUser.scaleName || matchedUser.usualName || matchedUser.name)) || email,
+      level: resolvedLevel
     };
     saveLocal(SESSION_KEY, currentUser);
     document.getElementById('loginPassword').value = '';
@@ -592,7 +610,8 @@
     }
   }
 
-async function syncFromDrive() {
+async function syncFromDrive(silentArg) {
+  const silent = silentArg === true;
   if (profilesDirty && getPermissions().canSaveDrive) {
     clearTimeout(profilesAutoSaveTimer);
     await saveToDrive({ officializeCurrentDay: false, isProfilesAutoSave: true });
@@ -601,7 +620,7 @@ async function syncFromDrive() {
     showToast('Biblioteca do Supabase não carregada no index.html.');
     return;
   }
-  showToast('A sincronizar com o Supabase...');
+  if (!silent) showToast('A sincronizar com o Supabase...');
   const hint = document.getElementById('loginSyncHint');
   if (hint) hint.textContent = 'A sincronizar com o Supabase...';
   try {
@@ -613,8 +632,8 @@ async function syncFromDrive() {
       resEl, resGuests, resSch, resSwaps, resManual, resEscNotes,
       resMeta, resProfiles, resDays
     ] = await Promise.all([
-      sbClient.from('elements').select('*'),
-      sbClient.from('guests').select('*'),
+      sbClient.from('elements').select('id, name, category, scale_num, scale_name, usual_name, srh, email, level, gender'),
+      sbClient.from('guests').select('id, name, email, notes, level, host_element_id, preferred_element_id, created_by_level'),
       sbClient.from('schedules').select('*'),
       sbClient.from('swap_rules').select('*'),
       sbClient.from('manual_overrides').select('*'),
@@ -638,7 +657,8 @@ async function syncFromDrive() {
       srh: r.srh || '',
       email: r.email || '',
       level: r.level || '3',
-      password: r.password || ''
+      password: '',
+      gender: r.gender || ''
     }));
 
     const guests = (resGuests.data || []).map((g) => ({
@@ -646,7 +666,7 @@ async function syncFromDrive() {
       name: g.name || '',
       email: g.email || '',
       notes: g.notes || '',
-      password: g.password || '',
+      password: '',
       level: g.level || '4',
       hostElementId: g.host_element_id ? Number(g.host_element_id) : null,
       preferredElementId: g.preferred_element_id ? Number(g.preferred_element_id) : null,
@@ -713,7 +733,7 @@ async function syncFromDrive() {
     saveLocal(LOCAL_ESCALA_KEY, escalaData);
 
     updateSyncStatus(`Supabase OK (${turnosState.elements.length} elementos) às ${new Date().toLocaleTimeString('pt-PT')}`);
-    showToast(`Dados carregados do Supabase: ${turnosState.elements.length} elementos!`);
+    if (!silent) showToast(`Dados carregados do Supabase: ${turnosState.elements.length} elementos!`);
     renderAll();
   } catch (err) {
     console.error(err);
@@ -921,10 +941,78 @@ async function saveToDrive(options) {
   let realtimeChannel = null;
   let realtimeTurnosTimer = null;
 
+  let realtimeRenderTimer = null;
+
+  function scheduleIncrementalRender() {
+    clearTimeout(realtimeRenderTimer);
+    realtimeRenderTimer = setTimeout(() => {
+      saveLocal(LOCAL_TURNOS_KEY, turnosState);
+      updateSyncStatus(`Atualizado em tempo real às ${new Date().toLocaleTimeString('pt-PT')}`);
+      renderAll();
+    }, 250);
+  }
+
+  function handleTurnosTableRealtime(table, payload) {
+    if (!turnosState || typeof turnosState !== 'object') return;
+    const ev = payload.eventType;
+    const row = payload.new || {};
+    const oldRow = payload.old || {};
+
+    if (table === 'manual_overrides') {
+      if (!turnosState.manualOverrides) turnosState.manualOverrides = {};
+      if (ev === 'DELETE' && oldRow.override_key) {
+        delete turnosState.manualOverrides[oldRow.override_key];
+      } else if (row.override_key) {
+        turnosState.manualOverrides[row.override_key] = Array.isArray(row.items) ? row.items : [];
+      }
+      scheduleIncrementalRender();
+    } else if (table === 'swap_rules') {
+      if (!Array.isArray(turnosState.swapRules)) turnosState.swapRules = [];
+      if (ev === 'DELETE') {
+        turnosState.swapRules = turnosState.swapRules.filter((r) => Number(r.id) !== Number(oldRow.id));
+      } else if (row.data) {
+        const idx = turnosState.swapRules.findIndex((r) => Number(r.id) === Number(row.id));
+        if (idx !== -1) turnosState.swapRules[idx] = row.data;
+        else turnosState.swapRules.push(row.data);
+      }
+      scheduleIncrementalRender();
+    } else if (table === 'escalador_notes') {
+      if (!turnosState.escaladorNotes) turnosState.escaladorNotes = {};
+      if (!turnosState.escaladorShiftNotes) turnosState.escaladorShiftNotes = {};
+      if (ev === 'DELETE' && oldRow.esc_note_key) {
+        delete turnosState.escaladorNotes[oldRow.esc_note_key];
+        delete turnosState.escaladorShiftNotes[oldRow.esc_note_key];
+      } else if (row.esc_note_key) {
+        const val = row.payload || {};
+        turnosState.escaladorNotes[row.esc_note_key] = val;
+        turnosState.escaladorShiftNotes[row.esc_note_key] = val;
+      }
+      scheduleIncrementalRender();
+    } else if (table === 'schedules') {
+      if (!Array.isArray(turnosState.schedules)) turnosState.schedules = [];
+      if (ev === 'DELETE') {
+        turnosState.schedules = turnosState.schedules.filter((s) => Number(s.id) !== Number(oldRow.id));
+      } else if (row.id !== undefined) {
+        const mapped = {
+          id: Number(row.id),
+          elementId: Number(row.element_id),
+          startDate: row.start_date,
+          endDate: row.end_date,
+          startCycleIndex: /^\d+$/.test(String(row.start_cycle_index)) ? Number(row.start_cycle_index) : row.start_cycle_index,
+          autoRolling: Boolean(row.auto_rolling)
+        };
+        const idx = turnosState.schedules.findIndex((s) => Number(s.id) === mapped.id);
+        if (idx !== -1) turnosState.schedules[idx] = mapped;
+        else turnosState.schedules.push(mapped);
+      }
+      scheduleIncrementalRender();
+    }
+  }
+
   function scheduleTurnosRealtimeRefresh() {
     clearTimeout(realtimeTurnosTimer);
     realtimeTurnosTimer = setTimeout(() => {
-      syncFromDrive();
+      syncFromDrive(true);
     }, 500);
   }
 
@@ -1014,10 +1102,10 @@ async function saveToDrive(options) {
           renderAll();
         }
       )
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'manual_overrides' }, scheduleTurnosRealtimeRefresh)
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'swap_rules' }, scheduleTurnosRealtimeRefresh)
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'escalador_notes' }, scheduleTurnosRealtimeRefresh)
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'schedules' }, scheduleTurnosRealtimeRefresh)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'manual_overrides' }, (p) => handleTurnosTableRealtime('manual_overrides', p))
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'swap_rules' }, (p) => handleTurnosTableRealtime('swap_rules', p))
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'escalador_notes' }, (p) => handleTurnosTableRealtime('escalador_notes', p))
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'schedules' }, (p) => handleTurnosTableRealtime('schedules', p))
       .on('postgres_changes', { event: '*', schema: 'public', table: 'elements' }, scheduleTurnosRealtimeRefresh)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'app_meta' }, scheduleTurnosRealtimeRefresh)
       .subscribe((status) => {
@@ -3940,7 +4028,7 @@ async function saveToDrive(options) {
         refreshing = true;
         window.location.reload();
       });
-      navigator.serviceWorker.register('./sw.js?v=1.2.32').then((reg) => {
+      navigator.serviceWorker.register('./sw.js?v=1.2.33').then((reg) => {
         reg.update().catch(() => {});
         if (reg.waiting) {
           reg.waiting.postMessage({ type: 'SKIP_WAITING' });

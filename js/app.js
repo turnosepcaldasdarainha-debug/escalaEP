@@ -279,10 +279,10 @@
     if (!btn) return;
     if (profilesDirty) {
       btn.classList.add('btn-save-attention');
-      btn.textContent = '💾 Guardar Perfis no Drive *';
+      btn.textContent = '💾 Guardar Perfis na Base *';
     } else {
       btn.classList.remove('btn-save-attention');
-      btn.textContent = '💾 Guardar Perfis no Drive';
+      btn.textContent = '💾 Guardar Perfis na Base';
     }
   }
 
@@ -360,13 +360,13 @@
     if (btnSave) {
       if (!isBlank && !isOfficial && perms.canEditEscala) {
         btnSave.classList.add('btn-save-attention');
-        btnSave.textContent = '💾 Oficializar Drive';
+        btnSave.textContent = '💾 Oficializar Base';
       } else if (!isBlank && isOfficial && isDirty && perms.canSaveDrive) {
         btnSave.classList.add('btn-save-attention');
-        btnSave.textContent = '💾 Guardar Drive *';
+        btnSave.textContent = '💾 Guardar Base *';
       } else {
         btnSave.classList.remove('btn-save-attention');
-        btnSave.textContent = '💾 Guardar Drive';
+        btnSave.textContent = '💾 Guardar Base';
       }
     }
 
@@ -388,18 +388,18 @@
     if (!isOfficial) {
       banner.classList.add('is-draft');
       banner.innerHTML = `
-        <span>⚠️ <strong>Rascunho local — Falta oficializar no Drive.</strong> Esta escala ainda não está guardada no Drive.</span>
+        <span>⚠️ <strong>Rascunho local — Falta oficializar na Base.</strong> Esta escala ainda não está guardada na Base.</span>
         <button type="button" class="btn-officialize-now" id="btnBannerOfficialize">💾 Oficializar agora</button>
       `;
     } else if (isDirty) {
       banner.classList.add('is-dirty');
       banner.innerHTML = `
-        <span>ℹ️ <strong>Alterações locais por guardar.</strong> Guarde no Drive para atualizar a escala oficial.</span>
+        <span>ℹ️ <strong>Alterações locais por guardar.</strong> Guarde na Base para atualizar a escala oficial.</span>
         <button type="button" class="btn-officialize-now" id="btnBannerOfficialize">💾 Guardar alterações</button>
       `;
     } else {
       banner.classList.add('is-official');
-      banner.innerHTML = `<span>✅ <strong>Escala oficializada no Drive.</strong></span>`;
+      banner.innerHTML = `<span>✅ <strong>Escala oficializada na Base.</strong></span>`;
     }
 
     const btnNow = document.getElementById('btnBannerOfficialize');
@@ -590,16 +590,6 @@
       badge.textContent = di.weekdayShort;
       badge.title = di.weekday;
     }
-  }
-
-  async function postGAS(payload) {
-    const res = await fetch(cfg.execUrl, {
-      method: 'POST',
-      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-      body: JSON.stringify(Object.assign({ secret: cfg.secret }, payload))
-    });
-    const text = await res.text();
-    return JSON.parse(text);
   }
 
 async function syncFromDrive() {

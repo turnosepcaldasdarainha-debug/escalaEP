@@ -59,7 +59,7 @@
       <button class="btn" id="btnSync">🔄 Sincronizar</button>
       <button class="btn btn-amber" id="btnAutoFill">⚡ Auto-Preencher</button>
       <button class="btn btn-light hidden" id="btnUndoAutoFill" title="Reverter Auto-Preencher">↩ Reverter</button>
-      <button class="btn btn-green" id="btnSaveDrive">💾 Guardar Drive</button>
+      <button class="btn btn-green" id="btnSaveDrive">💾 Guardar Base</button>
       <button class="btn btn-accent" id="btnPrint">🖨️ PDF / Imprimir</button>
       <div id="userBadge" class="user-badge hidden">
         <span id="userBadgeName"></span>
@@ -74,7 +74,7 @@
     <button class="tab-btn" data-tab="perfis">👤 Perfis e Restrições</button>
     <button class="tab-btn" data-tab="chamada">📝 Folhas de Chamada</button>
     <button class="tab-btn" data-tab="relatorios">📑 Relatórios dos Graduados</button>
-    <button class="tab-btn" data-tab="config">⚙️ Configuração Drive</button>
+    <button class="tab-btn" data-tab="config">⚙️ Configuração</button>
   </nav>
 
   <main class="container">
@@ -99,7 +99,7 @@
             <h2 style="margin:0;">Perfis de Funções e Restrições de Postos</h2>
             <p style="margin:2px 0 0;color:#64748b;font-size:12px;">Defina a função principal (não exclusiva) e os postos que cada elemento não pode fazer (use "Zona Prisional 1º Piso" ou "Zona Prisional 2º Piso" para restrições de escadas). Nos turnos T0 e T3 as restrições não se aplicam. Chefia, Escalador e Graduado de Serviço não são colocados automaticamente em postos, mas ficam sempre disponíveis no seletor manual.</p>
           </div>
-          <button class="btn btn-green" id="btnSaveProfiles">💾 Guardar Perfis no Drive</button>
+          <button class="btn btn-green" id="btnSaveProfiles">💾 Guardar Perfis na Base</button>
         </div>
         <div style="overflow-x:auto;">
           <table class="profiles-table">
@@ -153,7 +153,7 @@
         </div>
         <label style="display:flex;align-items:center;gap:6px;margin-top:10px;font-size:12px;">
           <input type="checkbox" id="chkAutoBackupDaily" />
-          Ativar atualização diária automática (ao guardar no Drive)
+          Ativar atualização diária automática (ao guardar na Base)
         </label>
       </div>
     </section>

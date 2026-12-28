@@ -946,6 +946,7 @@
         items,
         mainRole: effectiveMainRole,
         isTempRole: Boolean(roleOv),
+        tempRoleNote: roleOv ? String(roleOv.note || '').trim() : '',
         restricted: prof.restricted,
         hasT0: codes.includes('T0'),
         hasT1: codes.includes('T1'),

@@ -1133,12 +1133,18 @@ async function saveToDrive(options) {
         const isExempt = EscalaEngine.isNonPostRole(info.mainRole);
         const chipCls = isAlloc ? 'allocated' : (isExempt ? 'exempt' : 'unallocated');
         const roleBadge = info.mainRole !== 'Guarda (Geral)' ? `<span class="role-tag">${esc(info.mainRole)}</span>` : '';
+        const tempTitle = info.tempRoleNote
+          ? `Função Temporária ativa na Turnos EP: ${info.tempRoleNote}`
+          : 'Função Temporária ativa na Turnos EP';
+        const tempBadge = info.isTempRole
+          ? `<span class="role-tag" style="background:#ede9fe;color:#5b21b6;border:1px solid #c4b5fd;" title="${esc(tempTitle)}">🔄 Temp.</span>`
+          : '';
         const mp = mpMap[info.id];
         const mpBadge = (mp && mp.count >= 2)
           ? `<span class="multi-tag" title="${esc(mp.posts.join(', '))}">${mp.count} postos</span>`
           : '';
-        return `<span class="el-chip ${chipCls}" title="${esc(info.el.name)}${isExempt && !isAlloc ? ' (não ocupa posto por defeito)' : ''}">
-          <strong>${esc(info.label)}</strong> ${esc(info.shortName)} ${roleBadge}${mpBadge}
+        return `<span class="el-chip ${chipCls}" title="${esc(info.el.name)}${isExempt && !isAlloc ? ' (não ocupa posto por defeito)' : ''}${info.isTempRole ? ' · ' + esc(tempTitle) : ''}">
+          <strong>${esc(info.label)}</strong> ${esc(info.shortName)} ${roleBadge}${tempBadge}${mpBadge}
         </span>`;
       };
 
@@ -1624,6 +1630,7 @@ async function saveToDrive(options) {
           <div>
             <strong>${esc(info.label)}</strong> — ${esc(info.shortName)}
             <span class="role-tag">${esc(info.mainRole)}</span>
+            ${info.isTempRole ? `<span class="role-tag" style="background:#ede9fe;color:#5b21b6;border:1px solid #c4b5fd;" title="${esc(info.tempRoleNote ? 'Função Temporária: ' + info.tempRoleNote : 'Função Temporária ativa na Turnos EP')}">🔄 Temp.</span>` : ''}
           </div>
           ${mpTxt ? `<div class="pick-mp-detail">${esc(mpTxt)}</div>` : ''}
         </div>

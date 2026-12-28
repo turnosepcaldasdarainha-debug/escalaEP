@@ -410,6 +410,27 @@
     };
   }
 
+  const TEMP_ROLE_TO_MAIN_ROLE = {
+    graduado: 'Graduado de Serviço',
+    chefe_ala: 'Chefe de Ala',
+    chefe: 'Chefia',
+    adjunto: 'Chefia/Adjunto',
+    elemento: 'Guarda (Geral)'
+  };
+
+  function getActiveRoleOverrideForDate(turnosState, elId, dateISO) {
+    const list = (turnosState && Array.isArray(turnosState.roleOverrides)) ? turnosState.roleOverrides : [];
+    const idNum = Number(elId);
+    for (let i = list.length - 1; i >= 0; i--) {
+      const r = list[i];
+      if (!r || Number(r.elementId) !== idNum) continue;
+      if (r.startDate && r.endDate && dateISO >= r.startDate && dateISO <= r.endDate) {
+        return r;
+      }
+    }
+    return null;
+  }
+
   function isNonPostRole(role) {
     return NON_POST_ROLES.has(role);
   }
@@ -908,6 +929,10 @@
       const items = reader.getDayItemsForElement(el.id, dateISO) || [];
       const codes = items.map((it) => String(it.code || '').toUpperCase());
       const prof = getProfile(profiles, el.id);
+      const roleOv = getActiveRoleOverrideForDate(turnosState, el.id, dateISO);
+      const effectiveMainRole = (roleOv && TEMP_ROLE_TO_MAIN_ROLE[roleOv.role])
+        ? TEMP_ROLE_TO_MAIN_ROLE[roleOv.role]
+        : prof.mainRole;
       const absenceCode = codes.find((c) => ['O', 'GF', 'GT', 'DC', 'O +SE', 'F', 'A', 'AS', 'PAT'].includes(c)) || '';
       const hasSwapFolga = items.some((it) => it && it.swapFolga);
 
@@ -919,7 +944,8 @@
         shortName: getShortName(el),
         codes,
         items,
-        mainRole: prof.mainRole,
+        mainRole: effectiveMainRole,
+        isTempRole: Boolean(roleOv),
         restricted: prof.restricted,
         hasT0: codes.includes('T0'),
         hasT1: codes.includes('T1'),

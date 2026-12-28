@@ -59,7 +59,10 @@
       swapRules: Array.isArray(inner.swapRules) ? inner.swapRules : (Array.isArray(raw.swaps) ? raw.swaps : []),
       manualOverrides: (inner.manualOverrides && typeof inner.manualOverrides === 'object') ? inner.manualOverrides : {},
       escaladorNotes: mergedEscNotes,
-      escaladorShiftNotes: mergedEscNotes
+      escaladorShiftNotes: mergedEscNotes,
+      roleOverrides: Array.isArray(inner.roleOverrides)
+        ? inner.roleOverrides
+        : (Array.isArray(raw.roleOverrides) ? raw.roleOverrides : [])
     });
   }
 
@@ -618,7 +621,7 @@ async function syncFromDrive() {
     );
     const [
       resEl, resGuests, resSch, resSwaps, resManual, resEscNotes,
-      resProfiles, resDays
+      resMeta, resProfiles, resDays
     ] = await Promise.all([
       sbClient.from('elements').select('*'),
       sbClient.from('guests').select('*'),
@@ -626,11 +629,12 @@ async function syncFromDrive() {
       sbClient.from('swap_rules').select('*'),
       sbClient.from('manual_overrides').select('*'),
       sbClient.from('escalador_notes').select('*'),
+      sbClient.from('app_meta').select('*').eq('key', 'global_state').maybeSingle(),
       sbClient.from('escala_profiles').select('*'),
       sbClient.from('escala_days').select('*').or(`date_iso.gte.${minDateISO},date_iso.eq.${currentDate}`)
     ]);
 
-    for (const r of [resEl, resGuests, resSch, resSwaps, resManual, resEscNotes, resProfiles, resDays]) {
+    for (const r of [resEl, resGuests, resSch, resSwaps, resManual, resEscNotes, resMeta, resProfiles, resDays]) {
       if (r.error) throw r.error;
     }
 
@@ -680,6 +684,9 @@ async function syncFromDrive() {
       escaladorNotes[en.esc_note_key] = en.payload || {};
     });
 
+    const metaVal = (resMeta.data && resMeta.data.value) || {};
+    const roleOverrides = Array.isArray(metaVal.roleOverrides) ? metaVal.roleOverrides : [];
+
     turnosState = extractTurnosState({
       elements,
       guests,
@@ -687,7 +694,8 @@ async function syncFromDrive() {
       swapRules,
       manualOverrides,
       escaladorNotes,
-      escaladorShiftNotes: escaladorNotes
+      escaladorShiftNotes: escaladorNotes,
+      roleOverrides
     });
     saveLocal(LOCAL_TURNOS_KEY, turnosState);
 
@@ -1021,6 +1029,7 @@ async function saveToDrive(options) {
       .on('postgres_changes', { event: '*', schema: 'public', table: 'escalador_notes' }, scheduleTurnosRealtimeRefresh)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'schedules' }, scheduleTurnosRealtimeRefresh)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'elements' }, scheduleTurnosRealtimeRefresh)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'app_meta' }, scheduleTurnosRealtimeRefresh)
       .subscribe((status) => {
         if (status === 'SUBSCRIBED') {
           console.log('[Supabase Realtime] Ligado com sucesso.');

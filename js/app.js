@@ -1,4 +1,4 @@
-/* Escala EP v1.2.33 — Interface, Login (Turnos EP), 4 Níveis de Acesso, Sincronização Drive, Diligências, Chamadas, Relatórios e PDF */
+/* Escala EP v1.2.34 — Interface, Login (Turnos EP), 4 Níveis de Acesso, Sincronização Drive, Diligências, Chamadas, Relatórios e PDF */
 (function () {
   'use strict';
 
@@ -3171,6 +3171,40 @@ async function saveToDrive(options) {
     renderRelatoriosTab();
   }
 
+  function selectDefaultReportShiftForGraduado() {
+    if (!currentUser || !window.EscalaEngine) return;
+    const analysis = EscalaEngine.analyzeDayFromTurnos(
+      turnosState,
+      currentDate,
+      escalaData.profiles,
+      escalaData.days
+    );
+    const elMap = (analysis && analysis.elementInfoMap) || {};
+    let info = currentUser.id != null ? elMap[String(currentUser.id)] : null;
+    if (!info && currentUser.email) {
+      const emailLow = String(currentUser.email).trim().toLowerCase();
+      info = Object.values(elMap).find(
+        (i) => i && i.el && String(i.el.email || '').trim().toLowerCase() === emailLow
+      ) || null;
+    }
+    if (!info) return;
+
+    const isGraduado =
+      info.mainRole === 'Graduado de Serviço' ||
+      normalizeRoleLevel(currentUser.level) === '2';
+    if (!isGraduado) return;
+
+    if (info.hasT0) {
+      currentReportShift = 'T0';
+    } else if (info.hasT2) {
+      currentReportShift = 'T1T2';
+    } else if (info.hasT3) {
+      currentReportShift = 'T3';
+    } else if (info.hasT1) {
+      currentReportShift = 'T1T2';
+    }
+  }
+
   function renderRelatoriosTab() {
     const perms = getPermissions();
     const analysis = EscalaEngine.analyzeDayFromTurnos(turnosState, currentDate, escalaData.profiles, escalaData.days);
@@ -3850,25 +3884,32 @@ async function saveToDrive(options) {
     document.querySelectorAll('.tab-btn').forEach((btn) => {
       btn.addEventListener('click', () => {
         currentTab = btn.dataset.tab;
+        if (currentTab === 'relatorios') {
+          selectDefaultReportShiftForGraduado();
+        }
         renderAll();
       });
     });
 
     document.getElementById('btnPrevDay').onclick = () => {
       currentDate = HorasEPTurnosReader.addDaysISO(currentDate, -1);
+      if (currentTab === 'relatorios') selectDefaultReportShiftForGraduado();
       renderAll();
     };
     document.getElementById('btnNextDay').onclick = () => {
       currentDate = HorasEPTurnosReader.addDaysISO(currentDate, 1);
+      if (currentTab === 'relatorios') selectDefaultReportShiftForGraduado();
       renderAll();
     };
     document.getElementById('btnToday').onclick = () => {
       currentDate = HorasEPTurnosReader.formatDateISO(new Date());
+      if (currentTab === 'relatorios') selectDefaultReportShiftForGraduado();
       renderAll();
     };
     document.getElementById('datePicker').onchange = (e) => {
       if (e.target.value) {
         currentDate = e.target.value;
+        if (currentTab === 'relatorios') selectDefaultReportShiftForGraduado();
         renderAll();
       }
     };

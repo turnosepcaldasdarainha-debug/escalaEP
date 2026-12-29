@@ -1,4 +1,4 @@
-/* Escala EP v1.2.34 — Interface, Login (Turnos EP), 4 Níveis de Acesso, Sincronização Drive, Diligências, Chamadas, Relatórios e PDF */
+/* Escala EP v1.2.35 — Interface, Login (Turnos EP), 4 Níveis de Acesso, Sincronização Drive, Diligências, Chamadas, Relatórios e PDF */
 (function () {
   'use strict';
 
@@ -2433,7 +2433,7 @@ async function saveToDrive(options) {
     },
     T1T2: {
       btnLabel: 'T1 e T2 (08:00 - 16:00 / 08:00 - 19:00)',
-      subtitle: 'T1 e T2 — 08:00 às 16:00 / 08:00 às 19:00',
+      subtitle: 'T1, T2 e Diurnos — 08:00 às 16:00 / 08:00 às 19:00',
       elementsTitle: 'Elementos de Vigilância dos Turnos T1 e T2'
     },
     T3: {
@@ -2602,6 +2602,14 @@ async function saveToDrive(options) {
 
     const { list, hiddenElSet } = getReportVisibleElements(shiftKey, scale, analysis);
     const listCount = countFilledChamadaRows(list);
+
+    const diurnoServiceElems = shiftKey === 'T1T2'
+      ? (analysis.diurnoAll || [])
+          .filter((i) => !EXCLUDED_REPORT_ROLES.has(i.mainRole))
+          .sort((a, b) => a.scaleNum - b.scaleNum || String(a.label || '').localeCompare(String(b.label || ''), 'pt-PT', { numeric: true }))
+      : [];
+    const diurnoServiceNumsStr = diurnoServiceElems.map((i) => i.label).filter(Boolean).join(', ');
+    const servicoCount = shiftKey === 'T1T2' ? diurnoServiceElems.length : listCount;
 
     const hiddenSwSet = new Set(rep.hiddenSwaps || []);
     const rawSwapsList = shiftKey === 'T0'
@@ -2850,6 +2858,17 @@ async function saveToDrive(options) {
             </div>
           </div>
 
+          ${shiftKey === 'T1T2' ? `
+            <div class="section-bar">Elementos de Vigilância de Serviço</div>
+            <table class="grid-table compact-table" style="margin-bottom:6px;">
+              <tr>
+                <td style="text-align:left;padding:4px 8px;font-weight:700;font-size:11px;">
+                  ${esc(diurnoServiceNumsStr || '—')}
+                </td>
+              </tr>
+            </table>
+          ` : ''}
+
           <div class="section-bar" style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
             <span>${esc(meta.elementsTitle)}</span>
             <span class="no-print" style="display:flex;gap:4px;">
@@ -2858,7 +2877,7 @@ async function saveToDrive(options) {
             </span>
           </div>
           <div class="rel-stats-row">
-            <span><strong>Serviço:</strong> <span id="relServCount-${shiftKey}">${listCount}</span></span>
+            <span><strong>Serviço:</strong> <span id="relServCount-${shiftKey}">${servicoCount}</span></span>
             <label><strong>Faltas:</strong> <input class="rep-stat-inp" data-rep="${shiftKey}" data-path="faltas" value="${esc(rep.faltas)}" /></label>
             ${shiftKey === 'T1T2' ? `<label><strong>Apresentações:</strong> <input class="rep-stat-inp" data-rep="${shiftKey}" data-path="apresentacoes" value="${esc(rep.apresentacoes)}" /></label>` : ''}
           </div>
@@ -3560,7 +3579,7 @@ async function saveToDrive(options) {
 
         const { list } = getReportVisibleElements(sk, scale, analysis);
         const countEl = document.getElementById(`relServCount-${sk}`);
-        if (countEl) {
+        if (countEl && sk !== 'T1T2') {
           countEl.textContent = String(countFilledChamadaRows(list));
         }
         // Atualizar elevadores das Rotações com os números de escala atualizados
@@ -4069,7 +4088,7 @@ async function saveToDrive(options) {
         refreshing = true;
         window.location.reload();
       });
-      navigator.serviceWorker.register('./sw.js?v=1.2.33').then((reg) => {
+      navigator.serviceWorker.register('./sw.js?v=1.2.35').then((reg) => {
         reg.update().catch(() => {});
         if (reg.waiting) {
           reg.waiting.postMessage({ type: 'SKIP_WAITING' });

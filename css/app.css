@@ -1,4 +1,4 @@
-/* Escala EP v1.2.43 — Estilos Principais, Relatórios e Impressão A4 (Escala em 1 Folha Ampliada) */
+/* Escala EP v1.2.44 — Estilos Principais, Relatórios e Impressão A4 (Escala em 1 Folha Ampliada) */
 :root {
   --bg: #f1f5f9;
   --card: #ffffff;
@@ -500,28 +500,28 @@ body {
   display: flex;
   justify-content: space-between;
   align-items: flex-start;
-  gap: 10px;
+  gap: 12px;
   border-bottom: 2px solid #0f172a;
-  padding: 6px 8px;
-  margin-bottom: 8px;
+  padding: 10px 10px 12px;
+  margin-bottom: 12px;
   border-radius: 4px 4px 0 0;
 }
 .rel-hdr.weekend { background: var(--wknd-bg); color: var(--wknd-text); }
 .rel-hdr.holiday { background: var(--hol-bg); color: var(--hol-text); }
-.rel-hdr-left h3 { margin: 0; font-size: 14px; text-transform: uppercase; }
-.rel-hdr-left p { margin: 2px 0 0; font-size: 12px; }
+.rel-hdr-left h3 { margin: 0; font-size: 14.5px; text-transform: uppercase; }
+.rel-hdr-left p { margin: 4px 0 0; font-size: 12px; }
 .rel-shift-tag {
   display: inline-block;
-  margin-top: 3px !important;
+  margin-top: 5px !important;
   background: #0f172a;
   color: #fff;
-  padding: 2px 8px;
+  padding: 3px 9px;
   border-radius: 4px;
   font-size: 11px !important;
   font-weight: 700;
 }
 .rel-hdr-right { text-align: right; font-size: 12px; }
-.rel-visto { margin-bottom: 4px; font-weight: 600; }
+.rel-visto { margin-bottom: 8px; font-weight: 600; }
 
 .rel-stats-row {
   display: flex;
@@ -894,9 +894,16 @@ body {
   .rel-page {
     page: relatorio-page;
     border: 1px solid #64748b;
-    margin: 7mm 7mm 7mm 16mm;
-    padding: 8px;
+    margin: 11mm 7mm 7mm 16mm;
+    padding: 10px 9px 8px;
     box-shadow: none;
+  }
+  .rel-page .rel-hdr {
+    padding: 8px 10px 12px;
+    margin-bottom: 10px;
+  }
+  .rel-page .rel-visto {
+    margin-bottom: 8px;
   }
   .rel-page + .rel-page {
     page-break-before: always;

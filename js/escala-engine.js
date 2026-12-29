@@ -829,18 +829,40 @@
     return getScaleSlotsSnapshot(scaleA) !== getScaleSlotsSnapshot(scaleB);
   }
 
-  function splitGuardsForSummary(list, chosenPortIdSet) {
+  function pickDailyRotatedSummaryRole(list, roleName, dateISO) {
+    const candidates = (list || [])
+      .filter((i) => i && !NON_POST_ROLES.has(i.mainRole) && i.mainRole === roleName)
+      .sort((a, b) => a.scaleNum - b.scaleNum || a.label.localeCompare(b.label, 'pt-PT'));
+    if (candidates.length === 0) return new Set();
+    if (candidates.length === 1) return new Set([candidates[0].id]);
+    const parts = String(dateISO || '').split('-').map(Number);
+    const dayIndex = (parts.length === 3 && parts.every(Number.isFinite))
+      ? Math.floor(Date.UTC(parts[0], parts[1] - 1, parts[2]) / 86400000)
+      : 0;
+    const idx = ((dayIndex % candidates.length) + candidates.length) % candidates.length;
+    return new Set([candidates[idx].id]);
+  }
+
+  function splitGuardsForSummary(list, dateISO) {
     const escala = [];
     const mot = [];
     const port = [];
+    const displacedMot = [];
     const displacedPort = [];
+
+    const chosenMotIdSet = pickDailyRotatedSummaryRole(list, 'Motorista', dateISO);
+    const chosenPortIdSet = pickDailyRotatedSummaryRole(list, 'Portaria', dateISO);
 
     list.forEach((info) => {
       if (NON_POST_ROLES.has(info.mainRole)) return;
       if (info.mainRole === 'Motorista') {
-        mot.push(info);
+        if (chosenMotIdSet.has(info.id)) {
+          mot.push(info);
+        } else {
+          displacedMot.push(info);
+        }
       } else if (info.mainRole === 'Portaria') {
-        if (chosenPortIdSet && chosenPortIdSet.has(info.id)) {
+        if (chosenPortIdSet.has(info.id)) {
           port.push(info);
         } else {
           displacedPort.push(info);
@@ -850,6 +872,7 @@
       }
     });
 
+    displacedMot.forEach((d) => escala.push(d));
     displacedPort.forEach((d) => escala.push(d));
     return { escala, mot, port };
   }
@@ -1022,16 +1045,12 @@
     const diurnoPortRot = pickRotatedPortaria(eligiblePort(diurnoAll, false), reader, 'DIURNO', dateISO, history);
     const t3PortRot = pickRotatedPortaria(eligiblePort(byShift.T3, true), reader, 'T3', dateISO, history);
 
-    const t0PortSet = new Set(t0PortRot.chosen ? [t0PortRot.chosen.id] : []);
-    const diurnoPortSet = new Set(diurnoPortRot.chosen ? [diurnoPortRot.chosen.id] : []);
-    const t3PortSet = new Set(t3PortRot.chosen ? [t3PortRot.chosen.id] : []);
-
     const hrPool = byShift.DIURNO.filter((i) => !NON_POST_ROLES.has(i.mainRole));
     const shiftSummary = {
-      t0: splitGuardsForSummary(byShift.T0, t0PortSet),
-      t1: splitGuardsForSummary(byShift.T1, diurnoPortSet),
-      t2: splitGuardsForSummary(byShift.T2, diurnoPortSet),
-      t3: splitGuardsForSummary(byShift.T3, t3PortSet),
+      t0: splitGuardsForSummary(byShift.T0, dateISO),
+      t1: splitGuardsForSummary(byShift.T1, dateISO),
+      t2: splitGuardsForSummary(byShift.T2, dateISO),
+      t3: splitGuardsForSummary(byShift.T3, dateISO),
       hr: {
         masc: hrPool.filter((i) => !['Feminina', 'Impedido', 'Chefe de Ala', 'Motorista'].includes(i.mainRole)),
         fem: hrPool.filter((i) => i.mainRole === 'Feminina'),

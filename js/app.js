@@ -1,4 +1,4 @@
-/* Escala EP v1.2.37 — Interface, Login (Turnos EP), 4 Níveis de Acesso, Sincronização Drive, Diligências, Chamadas, Relatórios e PDF */
+/* Escala EP v1.2.38 — Interface, Login (Turnos EP), 4 Níveis de Acesso, Sincronização Drive, Diligências, Chamadas, Relatórios e PDF */
 (function () {
   'use strict';
 
@@ -1632,6 +1632,77 @@ async function saveToDrive(options) {
       </div>
       <div class="sign-line">O Chefe: ______________________________________________</div>
     `;
+
+    // Tooltip personalizado instantâneo (Nome de Escala + Turno)
+    let tipEl = document.getElementById('slotTooltip');
+    if (!tipEl) {
+      tipEl = document.createElement('div');
+      tipEl.id = 'slotTooltip';
+      tipEl.className = 'slot-tooltip no-print';
+      document.body.appendChild(tipEl);
+      window.addEventListener('scroll', () => tipEl.classList.remove('visible'), true);
+      window.addEventListener('blur', () => tipEl.classList.remove('visible'));
+    }
+    tipEl.classList.remove('visible');
+
+    const allElInfos = Object.values((analysis && analysis.elementInfoMap) || {});
+    const findElForTooltip = (token) => {
+      const t = String(token || '').trim().toLowerCase();
+      if (!t) return null;
+      return allElInfos.find(
+        (i) =>
+          String(i.label || '').trim().toLowerCase() === t ||
+          String(i.shortName || '').trim().toLowerCase() === t
+      ) || null;
+    };
+
+    const positionTooltip = (e) => {
+      const pad = 12;
+      const rect = tipEl.getBoundingClientRect();
+      let left = e.clientX + 12;
+      let top = e.clientY - rect.height - 12;
+
+      if (left + rect.width > window.innerWidth - pad) {
+        left = window.innerWidth - rect.width - pad;
+      }
+      if (left < pad) left = pad;
+      if (top < pad) {
+        top = e.clientY + 16;
+      }
+
+      tipEl.style.left = `${left}px`;
+      tipEl.style.top = `${top}px`;
+    };
+
+    sheetEl.querySelectorAll('.slot-cell').forEach((td) => {
+      const rawVal = String(getNested(scale, td.dataset.path) || '').trim();
+      if (!rawVal) return;
+
+      const tokens = rawVal.split(/[\\/]+/).map((t) => t.trim()).filter(Boolean);
+      const rowsHtml = tokens.map((tok) => {
+        const info = findElForTooltip(tok);
+        if (!info) return null;
+        const nomeEscala = info.shortName || (info.el && info.el.name) || '';
+        const turnoStr = (info.codes && info.codes.length > 0)
+          ? info.codes.join(' + ')
+          : 'Sem turno';
+        return `<div class="slot-tooltip-row">
+          <span class="slot-tooltip-name">${esc(nomeEscala)}</span>
+          <span class="slot-tooltip-shift">${esc(turnoStr)}</span>
+        </div>`;
+      }).filter(Boolean).join('');
+
+      if (!rowsHtml) return;
+
+      td.addEventListener('mouseenter', (e) => {
+        tipEl.innerHTML = rowsHtml;
+        tipEl.classList.add('visible');
+        positionTooltip(e);
+      });
+      td.addEventListener('mousemove', positionTooltip);
+      td.addEventListener('mouseleave', () => tipEl.classList.remove('visible'));
+      td.addEventListener('click', () => tipEl.classList.remove('visible'));
+    });
 
     if (perms.canEditEscala) {
       sheetEl.querySelectorAll('.slot-cell').forEach((td) => {
@@ -4096,7 +4167,7 @@ async function saveToDrive(options) {
         refreshing = true;
         window.location.reload();
       });
-      navigator.serviceWorker.register('./sw.js?v=1.2.37').then((reg) => {
+      navigator.serviceWorker.register('./sw.js?v=1.2.38').then((reg) => {
         reg.update().catch(() => {});
         if (reg.waiting) {
           reg.waiting.postMessage({ type: 'SKIP_WAITING' });

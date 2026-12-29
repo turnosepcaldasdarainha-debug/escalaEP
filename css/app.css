@@ -1,4 +1,4 @@
-/* Escala EP v1.2.32 — Estilos Principais, Relatórios e Impressão A4 (Escala em 1 Folha Ampliada) */
+/* Escala EP v1.2.38 — Estilos Principais, Relatórios e Impressão A4 (Escala em 1 Folha Ampliada) */
 :root {
   --bg: #f1f5f9;
   --card: #ffffff;
@@ -1118,7 +1118,6 @@ body {
 /* Modo Só Leitura (Escala Diária para Nível 2 e 3; tudo para Nível 3) */
 body.readonly-escala #tabEscala .slot-cell {
   cursor: default !important;
-  pointer-events: none;
 }
 body.readonly-escala #tabEscala .slot-cell:hover {
   background: #fff;
@@ -1225,5 +1224,62 @@ body.readonly-all textarea.obs-textarea {
   }
   .sheet-doc.draft-sheet {
     border-top: none !important;
+  }
+}
+
+/* ==================== TOOLTIP DOS POSTOS (ESCALA DIÁRIA) ==================== */
+.slot-tooltip {
+  position: fixed;
+  z-index: 9999;
+  pointer-events: none;
+  background: #0f172a;
+  color: #f8fafc;
+  padding: 6px 10px;
+  border-radius: 7px;
+  font-size: 12px;
+  line-height: 1.35;
+  box-shadow: 0 8px 20px rgba(15, 23, 42, 0.28);
+  border: 1px solid rgba(148, 163, 184, 0.25);
+  white-space: nowrap;
+  opacity: 0;
+  transform: translateY(3px);
+  transition: opacity 0.08s ease, transform 0.08s ease;
+}
+
+.slot-tooltip.visible {
+  opacity: 1;
+  transform: translateY(0);
+}
+
+.slot-tooltip-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.slot-tooltip-row + .slot-tooltip-row {
+  margin-top: 4px;
+  padding-top: 4px;
+  border-top: 1px solid rgba(148, 163, 184, 0.2);
+}
+
+.slot-tooltip-name {
+  font-weight: 700;
+  color: #ffffff;
+}
+
+.slot-tooltip-shift {
+  font-size: 11px;
+  font-weight: 700;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: #1e40af;
+  color: #dbeafe;
+}
+
+@media print {
+  .slot-tooltip {
+    display: none !important;
   }
 }

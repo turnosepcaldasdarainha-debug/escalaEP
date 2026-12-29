@@ -1,4 +1,4 @@
-/* Escala EP v1.2.41 — Estilos Principais, Relatórios e Impressão A4 (Escala em 1 Folha Ampliada) */
+/* Escala EP v1.2.42 — Estilos Principais, Relatórios e Impressão A4 (Escala em 1 Folha Ampliada) */
 :root {
   --bg: #f1f5f9;
   --card: #ffffff;
@@ -743,7 +743,7 @@ body {
   .sheet-doc {
     page: escala-page;
     border: none;
-    padding: 8mm 9mm 5mm 9mm;
+    padding: 12mm 9mm 5mm 9mm;
     font-size: 9.5px;
     line-height: 1.15;
   }
@@ -791,13 +791,14 @@ body {
     font-size: 12.5px;
   }
   .sheet-doc .sheet-header {
-    padding-bottom: 4px;
-    margin-bottom: 4px;
+    padding-top: 2px;
+    padding-bottom: 10px;
+    margin-bottom: 10px;
     border-bottom: 2px solid #0f172a;
   }
-  .sheet-doc .sheet-title h2 { font-size: 15px; line-height: 1.12; }
-  .sheet-doc .sheet-title p { font-size: 10.5px; margin-top: 1px; }
-  .sheet-doc .sheet-date-box { padding: 3px 8px; font-size: 10px; }
+  .sheet-doc .sheet-title h2 { font-size: 15.5px; line-height: 1.2; }
+  .sheet-doc .sheet-title p { font-size: 10.5px; margin-top: 4px; }
+  .sheet-doc .sheet-date-box { padding: 6px 10px; font-size: 10px; }
   .sheet-doc .date-weekday { font-size: 9.5px; }
   .sheet-doc .date-main { font-size: 12px; }
   .sheet-doc .section-bar {

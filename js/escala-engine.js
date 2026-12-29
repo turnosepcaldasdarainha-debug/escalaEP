@@ -1985,7 +1985,8 @@
 
     const addVal = (set, v) => {
       const str = String(v || '').trim();
-      if (str) set.add(str);
+      if (!str) return;
+      str.split(/[\\/]+/).map((t) => t.trim()).filter(Boolean).forEach((tok) => set.add(tok));
     };
 
     addVal(assigned.T0, s.chefia.gradT0);
@@ -2036,17 +2037,20 @@
       slots.forEach(({ path, group }) => {
         const rawVal = String(getByPath(s, path) || '').trim();
         if (!rawVal) return;
-        const info = findByLabel(rawVal);
-        const personKey = info ? `id:${info.id}` : `raw:${rawVal}`;
-        if (!byPerson.has(personKey)) {
-          byPerson.set(personKey, {
-            info, display: info ? `${info.label} (${info.shortName})` : rawVal,
-            groups: new Set(), paths: []
-          });
-        }
-        const rec = byPerson.get(personKey);
-        rec.groups.add(group);
-        rec.paths.push(path);
+        const tokens = rawVal.split(/[\\/]+/).map((t) => t.trim()).filter(Boolean);
+        tokens.forEach((tok) => {
+          const info = findByLabel(tok);
+          const personKey = info ? `id:${info.id}` : `raw:${tok}`;
+          if (!byPerson.has(personKey)) {
+            byPerson.set(personKey, {
+              info, display: info ? `${info.label} (${info.shortName})` : tok,
+              groups: new Set(), paths: []
+            });
+          }
+          const rec = byPerson.get(personKey);
+          rec.groups.add(group);
+          rec.paths.push(path);
+        });
       });
 
       byPerson.forEach((rec) => {
@@ -2124,16 +2128,20 @@
     ];
 
     checks.forEach(([path, postGroup, labelText]) => {
-      const val = getByPath(s, path);
-      const info = findByLabel(val);
-      if (info && isRestrictedForPost(info, postGroup, false)) {
-        const matchedRule = info.restricted.includes(postGroup) ? postGroup : 'Zona Prisional';
-        restrictedPaths.add(path);
-        warnings.push({
-          type: 'restriction', path,
-          text: `Restrição: ${info.label} (${info.shortName}) está em ${labelText}, mas tem restrição para "${matchedRule}".`
-        });
-      }
+      const rawVal = String(getByPath(s, path) || '').trim();
+      if (!rawVal) return;
+      const tokens = rawVal.split(/[\\/]+/).map((t) => t.trim()).filter(Boolean);
+      tokens.forEach((tok) => {
+        const info = findByLabel(tok);
+        if (info && isRestrictedForPost(info, postGroup, false)) {
+          const matchedRule = info.restricted.includes(postGroup) ? postGroup : 'Zona Prisional';
+          restrictedPaths.add(path);
+          warnings.push({
+            type: 'restriction', path,
+            text: `Restrição: ${info.label} (${info.shortName}) está em ${labelText}, mas tem restrição para "${matchedRule}".`
+          });
+        }
+      });
     });
 
     const zpDistinct = new Map();

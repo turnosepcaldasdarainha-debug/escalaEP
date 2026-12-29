@@ -1,4 +1,4 @@
-/* Escala EP v1.2.38 — Interface, Login (Turnos EP), 4 Níveis de Acesso, Sincronização Drive, Diligências, Chamadas, Relatórios e PDF */
+/* Escala EP v1.2.39 — Interface, Login (Turnos EP), 4 Níveis de Acesso, Sincronização Drive, Diligências, Chamadas, Relatórios e PDF */
 (function () {
   'use strict';
 
@@ -1752,13 +1752,24 @@ async function saveToDrive(options) {
     const mpBlockKey = (shiftKey === 'T0' || shiftKey === 'T3') ? shiftKey : 'DIURNO';
     const mpMap = (validation && validation.multiPost && validation.multiPost[mpBlockKey]) || {};
     const useShortName = path.startsWith('chefia.');
+    const isRendicao = path.startsWith('diurno.rendicoes.');
+    const currentRawVal = String(getNested(getOrCreateCurrentDayScale(), path) || '').trim();
+    const selectedRendTokens = isRendicao
+      ? currentRawVal.split(/[\\/]+/).map((t) => t.trim()).filter(Boolean).slice(0, 2)
+      : [];
     const body = document.getElementById('modalBody');
 
     let html = `<div style="margin-bottom:10px;display:flex;gap:6px;">
-      <input id="manualSlotInput" type="text" placeholder="Escrever manualmente (ex: 11\\14)..." style="flex:1;padding:6px 8px;border:1px solid #cbd5e1;border-radius:5px;" value="${esc(getNested(getOrCreateCurrentDayScale(), path))}" />
+      <input id="manualSlotInput" type="text" placeholder="${isRendicao ? '1 ou 2 elementos (ex: 23 ou 23/15)...' : 'Escrever manualmente (ex: 11\\14)...'}" style="flex:1;padding:6px 8px;border:1px solid #cbd5e1;border-radius:5px;" value="${esc(currentRawVal)}" />
       <button class="btn btn-accent" id="btnManualApply">OK</button>
       <button class="btn btn-light" id="btnSlotClear">Limpar</button>
     </div>`;
+
+    if (isRendicao) {
+      html += `<div style="font-size:11px;color:#1e40af;background:#eff6ff;border:1px solid #bfdbfe;border-radius:6px;padding:6px 8px;margin-bottom:8px;">
+        Pode selecionar <strong>1 ou 2 elementos</strong> (separados por <code>/</code>, ex: <strong>23/15</strong>). Clique para adicionar/remover e depois em <strong>OK</strong>.
+      </div>`;
+    }
 
     if (ignoreRestr) {
       html += `<div style="font-size:11px;color:#475569;margin-bottom:8px;">Nos turnos T0 e T3 as restrições de postos não se aplicam.</div>`;
@@ -1885,11 +1896,53 @@ async function saveToDrive(options) {
       renderEscalaTab();
     };
 
+    const manualInp = document.getElementById('manualSlotInput');
+    const syncRendicaoSelectionUI = () => {
+      if (!isRendicao) return;
+      manualInp.value = selectedRendTokens.join('/');
+      body.querySelectorAll('.pick-item').forEach((item) => {
+        const idx = selectedRendTokens.indexOf(item.dataset.val);
+        item.style.outline = idx !== -1 ? '2px solid #2563eb' : '';
+        item.style.background = idx !== -1 ? '#dbeafe' : '';
+      });
+    };
+
+    if (isRendicao) {
+      syncRendicaoSelectionUI();
+      manualInp.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') {
+          e.preventDefault();
+          applyVal(manualInp.value.trim());
+        }
+      });
+    }
+
     body.querySelectorAll('.pick-item').forEach((item) => {
-      item.addEventListener('click', () => applyVal(item.dataset.val));
+      item.addEventListener('click', () => {
+        if (!isRendicao) {
+          applyVal(item.dataset.val);
+          return;
+        }
+        const val = item.dataset.val;
+        const idx = selectedRendTokens.indexOf(val);
+        if (idx !== -1) {
+          selectedRendTokens.splice(idx, 1);
+        } else if (selectedRendTokens.length < 2) {
+          selectedRendTokens.push(val);
+        } else {
+          selectedRendTokens[1] = val;
+        }
+        syncRendicaoSelectionUI();
+      });
     });
     document.getElementById('btnManualApply').onclick = () => {
-      applyVal(document.getElementById('manualSlotInput').value.trim());
+      const raw = manualInp.value.trim();
+      if (isRendicao && raw) {
+        const normalized = raw.split(/[\\/]+/).map((t) => t.trim()).filter(Boolean).slice(0, 2).join('/');
+        applyVal(normalized);
+      } else {
+        applyVal(raw);
+      }
     };
     document.getElementById('btnSlotClear').onclick = () => applyVal('');
   }
@@ -4167,7 +4220,7 @@ async function saveToDrive(options) {
         refreshing = true;
         window.location.reload();
       });
-      navigator.serviceWorker.register('./sw.js?v=1.2.38').then((reg) => {
+      navigator.serviceWorker.register('./sw.js?v=1.2.39').then((reg) => {
         reg.update().catch(() => {});
         if (reg.waiting) {
           reg.waiting.postMessage({ type: 'SKIP_WAITING' });

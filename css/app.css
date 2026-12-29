@@ -1,4 +1,4 @@
-/* Escala EP v1.2.42 — Estilos Principais, Relatórios e Impressão A4 (Escala em 1 Folha Ampliada) */
+/* Escala EP v1.2.43 — Estilos Principais, Relatórios e Impressão A4 (Escala em 1 Folha Ampliada) */
 :root {
   --bg: #f1f5f9;
   --card: #ffffff;
@@ -743,7 +743,7 @@ body {
   .sheet-doc {
     page: escala-page;
     border: none;
-    padding: 12mm 9mm 5mm 9mm;
+    padding: 12mm 8mm 5mm 17mm;
     font-size: 9.5px;
     line-height: 1.15;
   }
@@ -885,7 +885,7 @@ body {
   .chamada-sheet {
     page: chamada-page;
     border: 1px solid #64748b;
-    margin: 9mm;
+    margin: 9mm 8mm 9mm 17mm;
   }
   .chamada-sheet + .chamada-sheet {
     page-break-before: always;
@@ -894,7 +894,7 @@ body {
   .rel-page {
     page: relatorio-page;
     border: 1px solid #64748b;
-    margin: 7mm;
+    margin: 7mm 7mm 7mm 16mm;
     padding: 8px;
     box-shadow: none;
   }

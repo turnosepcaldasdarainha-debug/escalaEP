@@ -1,4 +1,4 @@
-/* Escala EP v1.2.35 — Interface, Login (Turnos EP), 4 Níveis de Acesso, Sincronização Drive, Diligências, Chamadas, Relatórios e PDF */
+/* Escala EP v1.2.36 — Interface, Login (Turnos EP), 4 Níveis de Acesso, Sincronização Drive, Diligências, Chamadas, Relatórios e PDF */
 (function () {
   'use strict';
 
@@ -2608,7 +2608,11 @@ async function saveToDrive(options) {
           .filter((i) => !EXCLUDED_REPORT_ROLES.has(i.mainRole))
           .sort((a, b) => a.scaleNum - b.scaleNum || String(a.label || '').localeCompare(String(b.label || ''), 'pt-PT', { numeric: true }))
       : [];
-    const diurnoServiceNumsStr = diurnoServiceElems.map((i) => i.label).filter(Boolean).join(', ');
+    const diurnoServiceNumsHtml = diurnoServiceElems
+      .map((i) => String(i.label || '').trim())
+      .filter(Boolean)
+      .map((lbl) => `<span style="display:inline-flex;align-items:center;justify-content:center;min-width:24px;height:22px;padding:0 5px;border:1px solid #1e293b;background:#fff;font-weight:700;font-size:11px;line-height:1;box-sizing:border-box;">${esc(lbl)}</span>`)
+      .join('');
     const servicoCount = shiftKey === 'T1T2' ? diurnoServiceElems.length : listCount;
 
     const hiddenSwSet = new Set(rep.hiddenSwaps || []);
@@ -2860,13 +2864,14 @@ async function saveToDrive(options) {
 
           ${shiftKey === 'T1T2' ? `
             <div class="section-bar">Elementos de Vigilância de Serviço</div>
-            <table class="grid-table compact-table" style="margin-bottom:6px;">
-              <tr>
-                <td style="text-align:left;padding:4px 8px;font-weight:700;font-size:11px;">
-                  ${esc(diurnoServiceNumsStr || '—')}
-                </td>
-              </tr>
-            </table>
+            <div style="display:flex;flex-wrap:wrap;gap:4px;padding:4px 0 6px;align-items:center;">
+              ${diurnoServiceNumsHtml || '<span style="color:#64748b;font-size:11px;">—</span>'}
+            </div>
+            <div class="rel-stats-row">
+              <span><strong>Serviço:</strong> <span id="relServCount-${shiftKey}">${servicoCount}</span></span>
+              <label><strong>Faltas:</strong> <input class="rep-stat-inp" data-rep="${shiftKey}" data-path="faltas" value="${esc(rep.faltas)}" /></label>
+              <label><strong>Apresentações:</strong> <input class="rep-stat-inp" data-rep="${shiftKey}" data-path="apresentacoes" value="${esc(rep.apresentacoes)}" /></label>
+            </div>
           ` : ''}
 
           <div class="section-bar" style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
@@ -2876,11 +2881,12 @@ async function saveToDrive(options) {
               <button type="button" class="btn-tiny" data-add-rel-el="${shiftKey}">+ Linha</button>
             </span>
           </div>
-          <div class="rel-stats-row">
-            <span><strong>Serviço:</strong> <span id="relServCount-${shiftKey}">${servicoCount}</span></span>
-            <label><strong>Faltas:</strong> <input class="rep-stat-inp" data-rep="${shiftKey}" data-path="faltas" value="${esc(rep.faltas)}" /></label>
-            ${shiftKey === 'T1T2' ? `<label><strong>Apresentações:</strong> <input class="rep-stat-inp" data-rep="${shiftKey}" data-path="apresentacoes" value="${esc(rep.apresentacoes)}" /></label>` : ''}
-          </div>
+          ${shiftKey !== 'T1T2' ? `
+            <div class="rel-stats-row">
+              <span><strong>Serviço:</strong> <span id="relServCount-${shiftKey}">${servicoCount}</span></span>
+              <label><strong>Faltas:</strong> <input class="rep-stat-inp" data-rep="${shiftKey}" data-path="faltas" value="${esc(rep.faltas)}" /></label>
+            </div>
+          ` : ''}
 
           ${(() => {
             const getDisplayShort = (item) => {
@@ -4088,7 +4094,7 @@ async function saveToDrive(options) {
         refreshing = true;
         window.location.reload();
       });
-      navigator.serviceWorker.register('./sw.js?v=1.2.35').then((reg) => {
+      navigator.serviceWorker.register('./sw.js?v=1.2.36').then((reg) => {
         reg.update().catch(() => {});
         if (reg.waiting) {
           reg.waiting.postMessage({ type: 'SKIP_WAITING' });

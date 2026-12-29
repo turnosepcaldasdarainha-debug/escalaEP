@@ -1945,14 +1945,6 @@
       { path: 'diurno.visitas.parl_t2', group: 'Visitas (Parlatório)' },
       { path: 'diurno.visitas.sacos_m', group: 'Sacos' },
       { path: 'diurno.visitas.sacos_t', group: 'Sacos' },
-      { path: 'diurno.rendicoes.portaria_12', group: 'Rendição Portaria 12h' },
-      { path: 'diurno.rendicoes.portaria_13', group: 'Rendição Portaria 13h' },
-      { path: 'diurno.rendicoes.zp_12', group: 'Rendição ZP 12h' },
-      { path: 'diurno.rendicoes.zp_13', group: 'Rendição ZP 13h' },
-      { path: 'diurno.rendicoes.posto2_12', group: 'Rendição Posto 2 12h' },
-      { path: 'diurno.rendicoes.posto2_13', group: 'Rendição Posto 2 13h' },
-      { path: 'diurno.rendicoes.cctv_12', group: 'Rendição CCTV 12h' },
-      { path: 'diurno.rendicoes.cctv_13', group: 'Rendição CCTV 13h' },
       { path: 'diurno.diligenciasSlots.d1', group: 'Diligência 1' },
       { path: 'diurno.diligenciasSlots.d2', group: 'Diligência 2' },
       { path: 'diurno.diligenciasSlots.d3', group: 'Diligência 3' },
@@ -2116,15 +2108,7 @@
       ['diurno.visitas.parl_t1', 'Visitas', 'Parlatório T 1ªH'],
       ['diurno.visitas.parl_t2', 'Visitas', 'Parlatório T 2ªH'],
       ['diurno.visitas.sacos_m', 'Visitas', 'Sacos Manhã'],
-      ['diurno.visitas.sacos_t', 'Visitas', 'Sacos Tarde'],
-      ['diurno.rendicoes.portaria_12', 'Portaria', 'Rendição Portaria 12h'],
-      ['diurno.rendicoes.portaria_13', 'Portaria', 'Rendição Portaria 13h'],
-      ['diurno.rendicoes.zp_12', 'Zona Prisional', 'Rendição ZP 12h'],
-      ['diurno.rendicoes.zp_13', 'Zona Prisional', 'Rendição ZP 13h'],
-      ['diurno.rendicoes.posto2_12', 'Posto 2', 'Rendição Posto 2 12h'],
-      ['diurno.rendicoes.posto2_13', 'Posto 2', 'Rendição Posto 2 13h'],
-      ['diurno.rendicoes.cctv_12', 'CCTV', 'Rendição CCTV 12h'],
-      ['diurno.rendicoes.cctv_13', 'CCTV', 'Rendição CCTV 13h']
+      ['diurno.visitas.sacos_t', 'Visitas', 'Sacos Tarde']
     ];
 
     checks.forEach(([path, postGroup, labelText]) => {

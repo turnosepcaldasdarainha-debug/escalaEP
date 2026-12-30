@@ -1,4 +1,4 @@
-/* Escala EP v1.2.44 — Estilos Principais, Relatórios e Impressão A4 (Escala em 1 Folha Ampliada) */
+/* Escala EP v1.2.48 — Estilos Principais, Relatórios e Impressão A4 (Escala em 1 Folha Ampliada) */
 :root {
   --bg: #f1f5f9;
   --card: #ffffff;
@@ -225,6 +225,7 @@ body {
   padding: 14px;
 }
 .sheet-doc-copy { display: none; }
+.simplex-blank-page { display: none; }
 
 .diurno-highlight-box {
   border: 2px solid #0f172a;
@@ -936,12 +937,27 @@ body {
     break-before: page;
   }
 
-  /* Quando "Forçar 1 pág./folha (frente e verso)" está ativo */
-  body.force-simplex .chamada-sheet + .chamada-sheet,
-  body.force-simplex[data-print-mode="all"] .sheet-doc-copy,
-  body.force-simplex[data-print-mode="all"] .chamada-sheets-wrap > .chamada-sheet:first-child {
-    page-break-before: right;
-    break-before: right;
+  /* Página em branco real entre folhas quando "Forçar 1 pág./folha (frente e verso)" está ativo */
+  .simplex-blank-page {
+    display: block !important;
+    page: chamada-page;
+    page-break-before: always;
+    break-before: page;
+    page-break-after: always;
+    break-after: page;
+    height: 1px;
+    margin: 0;
+    padding: 0;
+    border: none;
+    color: transparent;
+    font-size: 1px;
+    line-height: 1px;
+    overflow: hidden;
+  }
+  .simplex-blank-page + .chamada-sheet,
+  .simplex-blank-page + .sheet-doc-copy {
+    page-break-before: always;
+    break-before: page;
   }
 
   body[data-print-mode="relatorio"] #tabEscala,

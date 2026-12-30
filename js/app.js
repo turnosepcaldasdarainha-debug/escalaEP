@@ -1,4 +1,4 @@
-/* Escala EP v1.2.46 — Interface, Login (Turnos EP), 4 Níveis de Acesso, Sincronização Drive, Diligências, Chamadas, Relatórios e PDF */
+/* Escala EP v1.2.48 — Interface, Login (Turnos EP), 4 Níveis de Acesso, Sincronização Drive, Diligências, Chamadas, Relatórios e PDF */
 (function () {
   'use strict';
 
@@ -3942,9 +3942,33 @@ async function saveToDrive(options) {
   }
 
   // ==================== IMPRESSÃO / NAVEGAÇÃO ====================
+  function createSimplexBlankPage() {
+    const div = document.createElement('div');
+    div.className = 'simplex-blank-page';
+    div.setAttribute('aria-hidden', 'true');
+    div.innerHTML = '&nbsp;';
+    return div;
+  }
+
+  function clearSimplexBlankPages() {
+    document.querySelectorAll('.simplex-blank-page').forEach((el) => el.remove());
+  }
+
+  function insertSimplexBlanksBetweenChamadas() {
+    const sheets = document.querySelectorAll('#tabChamada .chamada-sheets-wrap > .chamada-sheet');
+    sheets.forEach((sheet, idx) => {
+      if (idx < sheets.length - 1 && sheet.parentNode) {
+        sheet.parentNode.insertBefore(createSimplexBlankPage(), sheet.nextSibling);
+      }
+    });
+  }
+
   function triggerPrint(mode) {
     const oldCopy = document.getElementById('sheetDocCopy');
     if (oldCopy) oldCopy.remove();
+    clearSimplexBlankPages();
+
+    const forceSimplex = isForceSimplexEnabled();
 
     if (mode === 'all') {
       renderEscalaTab();
@@ -3955,10 +3979,24 @@ async function saveToDrive(options) {
         copy.id = 'sheetDocCopy';
         copy.classList.add('sheet-doc-copy');
         copy.querySelectorAll('[id]').forEach((el) => el.removeAttribute('id'));
-        orig.parentNode.insertBefore(copy, orig.nextSibling);
+        if (forceSimplex) {
+          const blank1 = createSimplexBlankPage();
+          const blank2 = createSimplexBlankPage();
+          orig.parentNode.insertBefore(blank1, orig.nextSibling);
+          orig.parentNode.insertBefore(copy, blank1.nextSibling);
+          orig.parentNode.insertBefore(blank2, copy.nextSibling);
+        } else {
+          orig.parentNode.insertBefore(copy, orig.nextSibling);
+        }
+      }
+      if (forceSimplex) {
+        insertSimplexBlanksBetweenChamadas();
       }
     } else if (mode === 'chamada') {
       renderChamadaTab();
+      if (forceSimplex) {
+        insertSimplexBlanksBetweenChamadas();
+      }
     } else if (
       mode === 'relatorio' ||
       mode === 'relatorio-p1' ||
@@ -3969,7 +4007,7 @@ async function saveToDrive(options) {
     } else {
       renderEscalaTab();
     }
-    document.body.classList.toggle('force-simplex', isForceSimplexEnabled());
+    document.body.classList.toggle('force-simplex', forceSimplex);
     document.body.dataset.printMode = mode || 'escala';
     window.print();
   }
@@ -4220,7 +4258,7 @@ async function saveToDrive(options) {
         refreshing = true;
         window.location.reload();
       });
-      navigator.serviceWorker.register('./sw.js?v=1.2.46').then((reg) => {
+      navigator.serviceWorker.register('./sw.js?v=1.2.48').then((reg) => {
         reg.update().catch(() => {});
         if (reg.waiting) {
           reg.waiting.postMessage({ type: 'SKIP_WAITING' });
@@ -4238,6 +4276,7 @@ async function saveToDrive(options) {
       }).catch(() => {});
     }
 
+    window.addEventListener('afterprint', clearSimplexBlankPages);
     renderAll();
     syncFromDrive();
     setupSupabaseRealtime();

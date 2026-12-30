@@ -1,4 +1,4 @@
-/* Escala EP — Motor de Distribuição Automática, Validação e Relatórios (v1.2.27) */
+/* Escala EP — Motor de Distribuição Automática, Validação e Relatórios (v1.2.28) */
 (function (global) {
   'use strict';
 
@@ -1546,13 +1546,13 @@
         scale.diurno.visitas.parl_m1 = elB.label;
         scale.diurno.cctv_2 = elB.label;
 
-        // Repetir os elementos para "T" das visitas - Parlatório
-        scale.diurno.visitas.parl_t1 = elA.label;
-        scale.diurno.visitas.parl_t2 = elB.label;
+        // Repetir os elementos para "T" das visitas - Parlatório (igual a M 1ªH e M 2ªH)
+        scale.diurno.visitas.parl_t1 = elB.label;
+        scale.diurno.visitas.parl_t2 = elA.label;
       } else if (elA) {
         scale.diurno.cctv_1 = elA.label;
         scale.diurno.visitas.parl_m2 = elA.label;
-        scale.diurno.visitas.parl_t1 = elA.label;
+        scale.diurno.visitas.parl_t2 = elA.label;
       }
     } else {
       // ==================== DIAS ÚTEIS ====================

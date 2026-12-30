@@ -1,4 +1,4 @@
-/* Escala EP — Motor de Distribuição Automática, Validação e Relatórios (v1.2.47) */
+/* Escala EP — Motor de Distribuição Automática, Validação e Relatórios (v1.2.48) */
 (function (global) {
   'use strict';
 
@@ -1054,7 +1054,7 @@
       hr: {
         masc: hrPool.filter((i) => !['Feminina', 'Impedido', 'Chefe de Ala', 'Motorista'].includes(i.mainRole)),
         fem: hrPool.filter((i) => i.mainRole === 'Feminina'),
-        impedidos: byShift.DIURNO.filter((i) => i.mainRole === 'Impedido' || i.mainRole === 'Escalador'),
+        impedidos: diurnoAll.filter((i) => (i.mainRole === 'Impedido' && i.hasDiurno) || i.mainRole === 'Escalador'),
         chefeAla: (() => {
           const baseCa = diurnoAll.filter((i) => i.mainRole === 'Chefe de Ala');
           if (baseCa.length > 0) return baseCa;

@@ -1,4 +1,4 @@
-/* Escala EP v1.2.55 — Estilos Principais, Relatórios e Impressão A4 (Escala em 1 Folha Ampliada) */
+/* Escala EP v1.2.56 — Estilos Principais, Relatórios e Impressão A4 (Escala em 1 Folha Ampliada) */
 :root {
   --bg: #f1f5f9;
   --card: #ffffff;
@@ -497,7 +497,7 @@ body {
 .rel-actions { display: flex; gap: 6px; flex-wrap: wrap; }
 
 .rel-screen-hidden { display: none; }
-.rel-page { margin-bottom: 16px; padding: 14px; border: 1px solid #94a3b8; font-size: 12.5px; }
+.rel-page { margin-bottom: 16px; padding: 14px; border: 1px solid #94a3b8; font-size: 12.5px; font-family: 'Calibri', 'Segoe UI', 'Trebuchet MS', -apple-system, BlinkMacSystemFont, sans-serif; color: #1e293b; letter-spacing: 0.01em; }
 .rel-page .section-bar { font-size: 12px; }
 .rel-page .grid-table th,
 .rel-page .grid-table td,
@@ -537,19 +537,37 @@ body {
 
 .rel-stats-row {
   display: flex;
-  gap: 16px;
+  justify-content: flex-end;
+  gap: 18px;
   flex-wrap: wrap;
   align-items: center;
-  margin: 4px 0 6px;
+  margin: 5px 0 7px;
   font-size: 13px;
 }
+.rel-stat-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+}
+.rep-stat-box,
 .rep-stat-inp {
-  width: 56px;
-  border: 1px solid #cbd5e1;
-  border-radius: 4px;
-  padding: 2px 5px;
+  min-width: 34px;
+  height: 24px;
+  border: 1.5px solid #334155;
+  border-radius: 3px;
+  background: #fff;
+  padding: 1px 5px;
   text-align: center;
   font-weight: 700;
+  font-family: inherit;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+}
+.rep-stat-inp {
+  width: 44px;
 }
 .rep-inp {
   width: 100%;
@@ -631,11 +649,11 @@ body {
 .rel-place { text-align: center; margin: 0 0 10px; font-weight: 600; }
 .rel-sig-line {
   display: inline-block;
-  margin-top: 12px;
+  margin-top: 26px;
 }
 @media print {
   .rel-sig-line {
-    margin-top: 10px;
+    margin-top: 22px;
   }
 }
 .rel-sigs {
@@ -975,7 +993,17 @@ body {
   .rel-page .obs-textarea { font-size: 10px; min-height: 22px; padding: 2px 4px; }
   .rel-page .rel-footer { margin-top: 6px; font-size: 10.5px; }
   .rel-page .rel-place { margin: 0 0 5px; }
-  .rel-page .rel-sig-line { margin-top: 7px; }
+  .rel-page .rel-sig-line { margin-top: 22px; }
+  .rel-page .rel-stats-row { justify-content: flex-end; gap: 16px; }
+  .rel-page .rep-stat-box,
+  .rel-page .rep-stat-inp {
+    min-width: 28px;
+    height: 19px;
+    border: 1.2px solid #1e293b !important;
+    background: #fff !important;
+    padding: 0 4px;
+  }
+  .rel-page .rep-stat-inp { width: 38px; }
   .rel-page .pop-transporte-inp,
   .rel-page .pop-big-total,
   .rel-page .pop-big-total strong {
@@ -1119,7 +1147,7 @@ body {
     page-break-inside: avoid;
     break-inside: avoid;
   }
-  .stat-input, .rep-num-inp, .rep-stat-inp { border: none; background: transparent; }
+  .stat-input, .rep-num-inp { border: none; background: transparent; }
   .rep-rot-select {
     appearance: none;
     -webkit-appearance: none;

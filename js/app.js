@@ -1,4 +1,4 @@
-/* Escala EP v1.2.55 — Interface, Login (Turnos EP), 4 Níveis de Acesso, Sincronização Drive, Diligências, Chamadas, Relatórios e PDF */
+/* Escala EP v1.2.56 — Interface, Login (Turnos EP), 4 Níveis de Acesso, Sincronização Drive, Diligências, Chamadas, Relatórios e PDF */
 (function () {
   'use strict';
 
@@ -2995,10 +2995,10 @@ async function saveToDrive(options) {
               <div style="display:flex;flex-wrap:wrap;gap:4px;align-items:center;">
                 ${diurnoServiceNumsHtml || '<span style="color:#64748b;font-size:11px;">—</span>'}
               </div>
-              <div class="rel-stats-row" style="margin:0;margin-left:auto;justify-content:flex-end;">
-                <span><strong>Serviço:</strong> <span id="relServCount-${shiftKey}">${servicoCount}</span></span>
-                <label><strong>Faltas:</strong> <input class="rep-stat-inp" data-rep="${shiftKey}" data-path="faltas" value="${esc(rep.faltas)}" /></label>
-                <label><strong>Apresentações:</strong> <input class="rep-stat-inp" data-rep="${shiftKey}" data-path="apresentacoes" value="${esc(rep.apresentacoes)}" /></label>
+              <div class="rel-stats-row" style="margin:0;margin-left:auto;">
+                <span class="rel-stat-item"><strong>Serviço:</strong> <span class="rep-stat-box" id="relServCount-${shiftKey}">${servicoCount}</span></span>
+                <label class="rel-stat-item"><strong>Faltas:</strong> <input class="rep-stat-inp" data-rep="${shiftKey}" data-path="faltas" value="${esc(rep.faltas)}" /></label>
+                <label class="rel-stat-item"><strong>Apresentações:</strong> <input class="rep-stat-inp" data-rep="${shiftKey}" data-path="apresentacoes" value="${esc(rep.apresentacoes)}" /></label>
               </div>
             </div>
           ` : ''}
@@ -3012,9 +3012,9 @@ async function saveToDrive(options) {
           </div>
           ${shiftKey !== 'T1T2' ? `
             <div class="rel-stats-row">
-              <span><strong>Serviço:</strong> <span id="relServCount-${shiftKey}">${servicoCount}</span></span>
-              <label><strong>Faltas:</strong> <input class="rep-stat-inp" data-rep="${shiftKey}" data-path="faltas" value="${esc(rep.faltas)}" /></label>
-              <label><strong>Apresentações:</strong> <input class="rep-stat-inp" data-rep="${shiftKey}" data-path="apresentacoes" value="${esc(rep.apresentacoes)}" /></label>
+              <span class="rel-stat-item"><strong>Serviço:</strong> <span class="rep-stat-box" id="relServCount-${shiftKey}">${servicoCount}</span></span>
+              <label class="rel-stat-item"><strong>Faltas:</strong> <input class="rep-stat-inp" data-rep="${shiftKey}" data-path="faltas" value="${esc(rep.faltas)}" /></label>
+              <label class="rel-stat-item"><strong>Apresentações:</strong> <input class="rep-stat-inp" data-rep="${shiftKey}" data-path="apresentacoes" value="${esc(rep.apresentacoes)}" /></label>
             </div>
           ` : ''}
 
@@ -4280,7 +4280,7 @@ async function saveToDrive(options) {
         refreshing = true;
         window.location.reload();
       });
-      navigator.serviceWorker.register('./sw.js?v=1.2.55').then((reg) => {
+      navigator.serviceWorker.register('./sw.js?v=1.2.56').then((reg) => {
         reg.update().catch(() => {});
         if (reg.waiting) {
           reg.waiting.postMessage({ type: 'SKIP_WAITING' });

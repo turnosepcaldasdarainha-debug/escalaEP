@@ -1,4 +1,4 @@
-/* Escala EP v1.2.57 — Estilos Principais, Relatórios e Impressão A4 (Escala em 1 Folha Ampliada) */
+/* Escala EP v1.2.58 — Estilos Principais, Relatórios e Impressão A4 (Escala em 1 Folha Ampliada) */
 :root {
   --bg: #f1f5f9;
   --card: #ffffff;
@@ -898,6 +898,12 @@ body {
     gap: 6px;
     margin-bottom: 3px;
     page-break-inside: avoid;
+  }
+  .sheet-doc .summary-split td {
+    font-size: 11px;
+    font-weight: 700;
+    color: #000;
+    line-height: 1.15;
   }
   .sheet-doc .extras-grid {
     display: grid !important;

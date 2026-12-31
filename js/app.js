@@ -1,4 +1,4 @@
-/* Escala EP v1.2.53 — Interface, Login (Turnos EP), 4 Níveis de Acesso, Sincronização Drive, Diligências, Chamadas, Relatórios e PDF */
+/* Escala EP v1.2.55 — Interface, Login (Turnos EP), 4 Níveis de Acesso, Sincronização Drive, Diligências, Chamadas, Relatórios e PDF */
 (function () {
   'use strict';
 
@@ -3468,11 +3468,20 @@ async function saveToDrive(options) {
       if (path === 'ocorrencias') {
         const mirror = container.querySelector(`[data-rep-mirror="${sk}"]`);
         if (mirror) mirror.textContent = inp.value;
+        autoResizeOcorrencias(inp);
       }
       if (inp.dataset.popCalc) {
         refreshPopTotalsUI(inp.dataset.popCalc, scale);
       }
     };
+
+    const autoResizeOcorrencias = (ta) => {
+      if (!ta) return;
+      ta.style.height = 'auto';
+      ta.style.height = Math.max(75, ta.scrollHeight + 2) + 'px';
+    };
+
+    container.querySelectorAll('textarea.ocorrencias-ta').forEach(autoResizeOcorrencias);
 
     container.querySelectorAll('[data-rep][data-path]').forEach((inp) => {
       const evtName = inp.tagName === 'SELECT' ? 'change' : 'input';
@@ -4271,7 +4280,7 @@ async function saveToDrive(options) {
         refreshing = true;
         window.location.reload();
       });
-      navigator.serviceWorker.register('./sw.js?v=1.2.53').then((reg) => {
+      navigator.serviceWorker.register('./sw.js?v=1.2.55').then((reg) => {
         reg.update().catch(() => {});
         if (reg.waiting) {
           reg.waiting.postMessage({ type: 'SKIP_WAITING' });

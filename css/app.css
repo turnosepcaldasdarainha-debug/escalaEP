@@ -1,4 +1,4 @@
-/* Escala EP v1.2.54 — Estilos Principais, Relatórios e Impressão A4 (Escala em 1 Folha Ampliada) */
+/* Escala EP v1.2.55 — Estilos Principais, Relatórios e Impressão A4 (Escala em 1 Folha Ampliada) */
 :root {
   --bg: #f1f5f9;
   --card: #ffffff;
@@ -397,7 +397,7 @@ body {
   font-size: 11px;
 }
 .mini-textarea { min-height: 32px; }
-.ocorrencias-ta { min-height: 75px; }
+.ocorrencias-ta { min-height: 75px; overflow-y: hidden; resize: none; }
 .ocorrencias-print-mirror { display: none; }
 
 .sign-line {

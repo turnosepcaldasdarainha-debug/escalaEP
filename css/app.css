@@ -1,4 +1,4 @@
-/* Escala EP v1.2.56 — Estilos Principais, Relatórios e Impressão A4 (Escala em 1 Folha Ampliada) */
+/* Escala EP v1.2.57 — Estilos Principais, Relatórios e Impressão A4 (Escala em 1 Folha Ampliada) */
 :root {
   --bg: #f1f5f9;
   --card: #ffffff;
@@ -606,10 +606,15 @@ body {
   font-size: 14px;
 }
 .pop-transporte-inp {
-  width: 82px;
+  width: 64px;
+  height: 28px;
+  margin-left: 6px;
+  border: 1.5px solid #334155 !important;
+  border-radius: 3px;
+  background: #fff !important;
   font-size: 16px !important;
   font-weight: 800 !important;
-  padding: 3px 4px;
+  padding: 2px 4px;
 }
 .pop-big-total,
 .pop-big-total strong {
@@ -1009,6 +1014,15 @@ body {
   .rel-page .pop-big-total strong {
     font-size: 13.5px !important;
     font-weight: 800 !important;
+  }
+  .rel-page .pop-transporte-inp {
+    width: 54px;
+    height: 23px;
+    margin-left: 5px;
+    border: 1.2px solid #1e293b !important;
+    border-radius: 3px;
+    background: #fff !important;
+    padding: 1px 4px;
   }
   .rel-page .grid-table th.conto-sep-right,
   .rel-page .grid-table td.conto-sep-right {

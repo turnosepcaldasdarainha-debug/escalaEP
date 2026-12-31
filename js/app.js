@@ -1,4 +1,4 @@
-/* Escala EP v1.2.51 — Interface, Login (Turnos EP), 4 Níveis de Acesso, Sincronização Drive, Diligências, Chamadas, Relatórios e PDF */
+/* Escala EP v1.2.53 — Interface, Login (Turnos EP), 4 Níveis de Acesso, Sincronização Drive, Diligências, Chamadas, Relatórios e PDF */
 (function () {
   'use strict';
 
@@ -3235,6 +3235,7 @@ async function saveToDrive(options) {
 
           <div class="section-bar" style="margin-top:8px;">Ocorrências</div>
           <textarea class="obs-textarea ocorrencias-ta" data-rep="${shiftKey}" data-path="ocorrencias" placeholder="Registe aqui ocorrências relevantes do turno...">${esc(rep.ocorrencias || '')}</textarea>
+          <div class="ocorrencias-print-mirror" data-rep-mirror="${shiftKey}">${esc(rep.ocorrencias || '')}</div>
 
           <div class="rel-footer">
             <p class="rel-place">Estabelecimento Prisional de Caldas da Rainha, ${esc(dateStr)}</p>
@@ -3463,6 +3464,10 @@ async function saveToDrive(options) {
         container.querySelectorAll(`[data-rep="${sk}"][data-path="${path}"]`).forEach((peer) => {
           if (peer !== inp) peer.value = inp.value;
         });
+      }
+      if (path === 'ocorrencias') {
+        const mirror = container.querySelector(`[data-rep-mirror="${sk}"]`);
+        if (mirror) mirror.textContent = inp.value;
       }
       if (inp.dataset.popCalc) {
         refreshPopTotalsUI(inp.dataset.popCalc, scale);
@@ -4266,7 +4271,7 @@ async function saveToDrive(options) {
         refreshing = true;
         window.location.reload();
       });
-      navigator.serviceWorker.register('./sw.js?v=1.2.51').then((reg) => {
+      navigator.serviceWorker.register('./sw.js?v=1.2.53').then((reg) => {
         reg.update().catch(() => {});
         if (reg.waiting) {
           reg.waiting.postMessage({ type: 'SKIP_WAITING' });

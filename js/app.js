@@ -1,4 +1,4 @@
-/* Escala EP v1.2.49 — Interface, Login (Turnos EP), 4 Níveis de Acesso, Sincronização Drive, Diligências, Chamadas, Relatórios e PDF */
+/* Escala EP v1.2.50 — Interface, Login (Turnos EP), 4 Níveis de Acesso, Sincronização Drive, Diligências, Chamadas, Relatórios e PDF */
 (function () {
   'use strict';
 
@@ -3000,6 +3000,7 @@ async function saveToDrive(options) {
             <div class="rel-stats-row">
               <span><strong>Serviço:</strong> <span id="relServCount-${shiftKey}">${servicoCount}</span></span>
               <label><strong>Faltas:</strong> <input class="rep-stat-inp" data-rep="${shiftKey}" data-path="faltas" value="${esc(rep.faltas)}" /></label>
+              <label><strong>Apresentações:</strong> <input class="rep-stat-inp" data-rep="${shiftKey}" data-path="apresentacoes" value="${esc(rep.apresentacoes)}" /></label>
             </div>
           ` : ''}
 
@@ -3147,7 +3148,7 @@ async function saveToDrive(options) {
                 <button type="button" class="btn-tiny no-print" data-add-mov="${shiftKey}.entrados">+ Linha</button>
               </div>
               <table class="grid-table compact-table">
-                <tr><th>Nome</th><th style="width:30%;">Origem</th><th style="width:16%;">Cela</th></tr>
+                <tr><th>Nome</th><th style="width:36%;">Origem</th><th style="width:10%;">Cela</th></tr>
                 ${pop.entrados.map((r, i) => `
                   <tr>
                     <td><input class="rep-inp" data-rep="${shiftKey}" data-path="pop.entrados.${i}.nome" data-pop-calc="${shiftKey}" value="${esc(r.nome)}" /></td>
@@ -3163,7 +3164,7 @@ async function saveToDrive(options) {
                 <button type="button" class="btn-tiny no-print" data-add-mov="${shiftKey}.saidos">+ Linha</button>
               </div>
               <table class="grid-table compact-table">
-                <tr><th>Nome</th><th style="width:30%;">Destino</th><th style="width:16%;">Cela</th></tr>
+                <tr><th>Nome</th><th style="width:36%;">Destino</th><th style="width:10%;">Cela</th></tr>
                 ${pop.saidos.map((r, i) => `
                   <tr>
                     <td><input class="rep-inp" data-rep="${shiftKey}" data-path="pop.saidos.${i}.nome" data-pop-calc="${shiftKey}" value="${esc(r.nome)}" /></td>
@@ -4247,7 +4248,7 @@ async function saveToDrive(options) {
         refreshing = true;
         window.location.reload();
       });
-      navigator.serviceWorker.register('./sw.js?v=1.2.49').then((reg) => {
+      navigator.serviceWorker.register('./sw.js?v=1.2.50').then((reg) => {
         reg.update().catch(() => {});
         if (reg.waiting) {
           reg.waiting.postMessage({ type: 'SKIP_WAITING' });

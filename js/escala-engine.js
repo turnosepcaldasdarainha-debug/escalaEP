@@ -1,4 +1,4 @@
-/* Escala EP — Motor de Distribuição Automática, Validação e Relatórios (v1.2.48) */
+/* Escala EP — Motor de Distribuição Automática, Validação e Relatórios (v1.2.51) */
 (function (global) {
   'use strict';
 
@@ -400,6 +400,17 @@
     return global.HorasEPTurnosReader && global.HorasEPTurnosReader.getFirstAndLastName
       ? global.HorasEPTurnosReader.getFirstAndLastName(el.name || '')
       : String(el.name || '').trim();
+  }
+
+  function getFirstLastName(el) {
+    if (!el) return '';
+    const full = String(el.name || '').trim();
+    if (full) {
+      return global.HorasEPTurnosReader && global.HorasEPTurnosReader.getFirstAndLastName
+        ? global.HorasEPTurnosReader.getFirstAndLastName(full)
+        : full;
+    }
+    return getShortName(el);
   }
 
   function getProfile(profiles, elId) {
@@ -930,11 +941,13 @@
 
       const ownerLabel = getDisplayLabel(ownerEl);
       const ownerName = getShortName(ownerEl);
+      const ownerFirstLast = getFirstLastName(ownerEl);
       const doerLabel = getDisplayLabel(doerEl);
       const doerName = getShortName(doerEl);
+      const doerFirstLast = getFirstLastName(doerEl);
       const dn = shiftCode === 'T0' ? 'N' : (shiftCode === 'T3' ? 'D/N' : 'D');
       const detail = {
-        shiftCode, ownerLabel, ownerName, doerLabel, doerName, dn,
+        shiftCode, ownerLabel, ownerName, ownerFirstLast, doerLabel, doerName, doerFirstLast, dn,
         text: `${ownerLabel} ↔ ${doerLabel}`
       };
       swapDetails[blockKey].push(detail);
@@ -1016,7 +1029,8 @@
             swaps[bk].push(txt);
             swapDetails[bk].push({
               shiftCode: c, ownerLabel: info.label, ownerName: info.shortName,
-              doerLabel: String(it.swapWith), doerName: '',
+              ownerFirstLast: getFirstLastName(el),
+              doerLabel: String(it.swapWith), doerName: '', doerFirstLast: '',
               dn: c === 'T0' ? 'N' : (c === 'T3' ? 'D/N' : 'D'), text: txt
             });
           }
@@ -1182,14 +1196,14 @@
       for (let i = 0; i < 2; i++) {
         const zInfo = uniqueZp[i] ? findInfo(uniqueZp[i]) : null;
         const zNum = zInfo ? zInfo.label : (uniqueZp[i] || '');
-        const zElem = zInfo ? zInfo.shortName : '';
+        const zElem = zInfo ? getFirstLastName(zInfo.el) : '';
         rep.grades[i].num = forceOverwrite ? zNum : setIf(rep.grades[i].num, zNum);
         rep.grades[i].elem = forceOverwrite ? zElem : setIf(rep.grades[i].elem, zElem);
         rep.grades[i].graduado = forceOverwrite ? gradStr : setIf(rep.grades[i].graduado, gradStr);
 
         const pInfo = uniquePt[i] ? findInfo(uniquePt[i]) : null;
         const pNum = pInfo ? pInfo.label : (uniquePt[i] || '');
-        const pElem = pInfo ? pInfo.shortName : '';
+        const pElem = pInfo ? getFirstLastName(pInfo.el) : '';
         rep.patio[i].num = forceOverwrite ? pNum : setIf(rep.patio[i].num, pNum);
         rep.patio[i].elem = forceOverwrite ? pElem : setIf(rep.patio[i].elem, pElem);
       }

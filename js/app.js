@@ -1,4 +1,4 @@
-/* Escala EP v1.2.50 — Interface, Login (Turnos EP), 4 Níveis de Acesso, Sincronização Drive, Diligências, Chamadas, Relatórios e PDF */
+/* Escala EP v1.2.51 — Interface, Login (Turnos EP), 4 Níveis de Acesso, Sincronização Drive, Diligências, Chamadas, Relatórios e PDF */
 (function () {
   'use strict';
 
@@ -34,6 +34,17 @@
       .replace(/</g, '&lt;')
       .replace(/>/g, '&gt;')
       .replace(/"/g, '&quot;');
+  }
+
+  function getElementFirstLastName(infoOrEl, fallbackName) {
+    const el = (infoOrEl && infoOrEl.el) ? infoOrEl.el : infoOrEl;
+    const full = String((el && el.name) || fallbackName || '').trim();
+    if (full) {
+      return (window.HorasEPTurnosReader && HorasEPTurnosReader.getFirstAndLastName)
+        ? HorasEPTurnosReader.getFirstAndLastName(full)
+        : full;
+    }
+    return String((infoOrEl && infoOrEl.shortName) || (el && el.scaleName) || '').trim();
   }
 
   function extractTurnosState(raw) {
@@ -1852,7 +1863,7 @@ async function saveToDrive(options) {
           for (let i = 0; i < 2; i++) {
             const zInfo = uniqueZp[i] ? findInfo(uniqueZp[i]) : null;
             repT1T2.grades[i].num = zInfo ? zInfo.label : (uniqueZp[i] || '');
-            repT1T2.grades[i].elem = zInfo ? zInfo.shortName : '';
+            repT1T2.grades[i].elem = zInfo ? getElementFirstLastName(zInfo) : '';
             repT1T2.grades[i].graduado = gradStr;
           }
         }
@@ -1866,7 +1877,7 @@ async function saveToDrive(options) {
           for (let i = 0; i < 2; i++) {
             const pInfo = uniquePt[i] ? findInfo(uniquePt[i]) : null;
             repT1T2.patio[i].num = pInfo ? pInfo.label : (uniquePt[i] || '');
-            repT1T2.patio[i].elem = pInfo ? pInfo.shortName : '';
+            repT1T2.patio[i].elem = pInfo ? getElementFirstLastName(pInfo) : '';
           }
         }
 
@@ -2759,11 +2770,14 @@ async function saveToDrive(options) {
     const pt = computePopTotals(pop);
 
     let swapRowsHtml = '';
+    const swapNameListId = shiftKey === 'T1T2' ? 'dlRelNamesShort' : 'dlRelNames';
     visibleAutoSwaps.forEach((sw) => {
+      const ownerDisp = shiftKey === 'T1T2' ? (sw.ownerFirstLast || sw.ownerName || '—') : (sw.ownerName || '—');
+      const doerDisp = shiftKey === 'T1T2' ? (sw.doerFirstLast || sw.doerName || '—') : (sw.doerName || '—');
       swapRowsHtml += `<tr style="height:22px;">
-        <td style="text-align:left;">${esc(sw.ownerName || '—')}</td>
+        <td style="text-align:left;">${esc(ownerDisp)}</td>
         <td><strong>${esc(sw.ownerLabel)}</strong></td>
-        <td style="text-align:left;">${esc(sw.doerName || '—')}</td>
+        <td style="text-align:left;">${esc(doerDisp)}</td>
         <td><strong>${esc(sw.doerLabel)}</strong></td>
         <td>
           <div style="display:flex;align-items:center;justify-content:space-between;gap:4px;">
@@ -2776,9 +2790,9 @@ async function saveToDrive(options) {
 
     extraSwaps.forEach((sw, idx) => {
       swapRowsHtml += `<tr style="height:24px;">
-        <td><input class="rep-inp" list="dlRelNames" data-rep-swap-extra="${shiftKey}" data-idx="${idx}" data-field="ownerName" placeholder="Nome escalado..." value="${esc(sw.ownerName)}" /></td>
+        <td><input class="rep-inp" list="${swapNameListId}" data-rep-swap-extra="${shiftKey}" data-idx="${idx}" data-field="ownerName" placeholder="Nome escalado..." value="${esc(sw.ownerName)}" /></td>
         <td><input class="rep-inp center bold-inp" list="dlRelNums" data-rep-swap-extra="${shiftKey}" data-idx="${idx}" data-field="ownerLabel" placeholder="Nº" value="${esc(sw.ownerLabel)}" /></td>
-        <td><input class="rep-inp" list="dlRelNames" data-rep-swap-extra="${shiftKey}" data-idx="${idx}" data-field="doerName" placeholder="Nome efetua..." value="${esc(sw.doerName)}" /></td>
+        <td><input class="rep-inp" list="${swapNameListId}" data-rep-swap-extra="${shiftKey}" data-idx="${idx}" data-field="doerName" placeholder="Nome efetua..." value="${esc(sw.doerName)}" /></td>
         <td><input class="rep-inp center bold-inp" list="dlRelNums" data-rep-swap-extra="${shiftKey}" data-idx="${idx}" data-field="doerLabel" placeholder="Nº" value="${esc(sw.doerLabel)}" /></td>
         <td>
           <div style="display:flex;align-items:center;gap:4px;">
@@ -3009,11 +3023,7 @@ async function saveToDrive(options) {
               const info = item && item.elementId && analysis.elementInfoMap
                 ? analysis.elementInfoMap[String(item.elementId)]
                 : null;
-              if (info && info.shortName) return info.shortName;
-              const fullName = String((item && item.name) || '').trim();
-              return (window.HorasEPTurnosReader && HorasEPTurnosReader.getFirstAndLastName)
-                ? HorasEPTurnosReader.getFirstAndLastName(fullName)
-                : fullName;
+              return getElementFirstLastName(info, item && item.name);
             };
 
             const renderElCells = (item, compact) => {
@@ -3357,6 +3367,7 @@ async function saveToDrive(options) {
     const isServiceDay = currentDate === todayISO;
     const dDiurno = scale.diurno || {};
     const verifSig = JSON.stringify([
+      'fl',
       scale.chefia.gradT1, scale.chefia.gradT2,
       dDiurno.piso1_1, dDiurno.piso1_2, dDiurno.piso2_1, dDiurno.piso2_2,
       dDiurno.patio_1, dDiurno.patio_2, dDiurno.patio_3
@@ -3389,8 +3400,8 @@ async function saveToDrive(options) {
     const dlNamesShortHtml = allElemsSorted
       .map((i) => {
         const full = String((i.el && i.el.name) || '').trim();
-        const habitualUp = String(i.shortName || full).trim().toUpperCase();
-        return `<option value="${esc(habitualUp)}">Nº ${esc(i.label)} — ${esc(full)}</option>`;
+        const firstLast = getElementFirstLastName(i, full);
+        return `<option value="${esc(firstLast)}">Nº ${esc(i.label)} — ${esc(full)}</option>`;
       })
       .join('');
 
@@ -3684,7 +3695,7 @@ async function saveToDrive(options) {
           if (hit) {
             const full = String((hit.el && hit.el.name) || '').trim();
             const nameVal = sk === 'T1T2'
-              ? String(hit.shortName || full).trim().toUpperCase()
+              ? getElementFirstLastName(hit, full)
               : full.toUpperCase();
             row.name = nameVal;
             const peer = container.querySelector(`input[data-rep-el-extra="${sk}"][data-idx="${idx}"][data-field="name"]`);
@@ -3803,7 +3814,9 @@ async function saveToDrive(options) {
         if (map) {
           const hit = findElementQuick(analysis, map.mode, inp.value);
           if (hit) {
-            const val = map.mode === 'num' ? hit.shortName : hit.label;
+            const val = map.mode === 'num'
+              ? (sk === 'T1T2' ? getElementFirstLastName(hit) : hit.shortName)
+              : hit.label;
             row[map.target] = val;
             const peer = container.querySelector(`input[data-rep-swap-extra="${sk}"][data-idx="${idx}"][data-field="${map.target}"]`);
             if (peer) peer.value = val;
@@ -3881,7 +3894,12 @@ async function saveToDrive(options) {
       const findEl = (val) => {
         const sVal = String(val || '').trim().toLowerCase();
         if (!sVal) return null;
-        return allElList.find((i) => i.label.toLowerCase() === sVal || i.shortName.toLowerCase() === sVal) || null;
+        return allElList.find(
+          (i) =>
+            i.label.toLowerCase() === sVal ||
+            i.shortName.toLowerCase() === sVal ||
+            getElementFirstLastName(i).toLowerCase() === sVal
+        ) || null;
       };
       const issues = [];
       const { list: visEls } = getReportVisibleElements(sk, scale, analysis);
@@ -4248,7 +4266,7 @@ async function saveToDrive(options) {
         refreshing = true;
         window.location.reload();
       });
-      navigator.serviceWorker.register('./sw.js?v=1.2.50').then((reg) => {
+      navigator.serviceWorker.register('./sw.js?v=1.2.51').then((reg) => {
         reg.update().catch(() => {});
         if (reg.waiting) {
           reg.waiting.postMessage({ type: 'SKIP_WAITING' });

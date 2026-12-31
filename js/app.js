@@ -1,4 +1,4 @@
-/* Escala EP v1.2.48 — Interface, Login (Turnos EP), 4 Níveis de Acesso, Sincronização Drive, Diligências, Chamadas, Relatórios e PDF */
+/* Escala EP v1.2.49 — Interface, Login (Turnos EP), 4 Níveis de Acesso, Sincronização Drive, Diligências, Chamadas, Relatórios e PDF */
 (function () {
   'use strict';
 
@@ -808,17 +808,6 @@ async function saveToDrive(options) {
     updateOfficializeUI();
     updateAutoFillUndoButtonUI();
 
-    const bMeta = window.EscalaBackup ? EscalaBackup.loadMeta() : null;
-    if (!isProfilesAutoSave && officializeCurrentDay && bMeta && bMeta.autoDaily) {
-      const analysis = EscalaEngine.analyzeDayFromTurnos(turnosState, currentDate, escalaData.profiles, escalaData.days);
-      const scale = getOrCreateCurrentDayScale();
-      EscalaBackup.performBackup({ escalaData, turnosState, dateISO: currentDate, scale, analysis, promptIfMissing: false, overwriteExisting: true })
-        .then((r) => {
-          if (r && r.mode === 'folder') showToast(`Backup + Excel atualizados em "${r.folderName}"!`);
-          refreshBackupStatusUI();
-        })
-        .catch(() => {});
-    }
   } catch (err) {
     console.error(err);
     showToast('Erro ao guardar no Supabase (guardado localmente): ' + (err.message || err));
@@ -2853,21 +2842,21 @@ async function saveToDrive(options) {
           <tr>
             <th style="width:24%;">Casas</th>
             <th style="width:14%;">12h30</th>
-            <th style="width:24%;">Rubrica</th>
+            <th style="width:24%;" class="conto-sep-right">Rubrica</th>
             <th style="width:14%;">18h30</th>
             <th style="width:24%;">Rubrica</th>
           </tr>
           <tr style="height:26px;">
             <th>Casa de Saída</th>
             <td><input class="rep-inp center" data-rep="${shiftKey}" data-path="casasExternas.saida.h1230" value="${esc(ce.saida.h1230)}" /></td>
-            <td class="rubrica-cell">&nbsp;</td>
+            <td class="rubrica-cell conto-sep-right">&nbsp;</td>
             <td><input class="rep-inp center" data-rep="${shiftKey}" data-path="casasExternas.saida.h1830" value="${esc(ce.saida.h1830)}" /></td>
             <td class="rubrica-cell">&nbsp;</td>
           </tr>
           <tr style="height:26px;">
             <th>Regime Aberto</th>
             <td><input class="rep-inp center" data-rep="${shiftKey}" data-path="casasExternas.aberto.h1230" value="${esc(ce.aberto.h1230)}" /></td>
-            <td class="rubrica-cell">&nbsp;</td>
+            <td class="rubrica-cell conto-sep-right">&nbsp;</td>
             <td><input class="rep-inp center" data-rep="${shiftKey}" data-path="casasExternas.aberto.h1830" value="${esc(ce.aberto.h1830)}" /></td>
             <td class="rubrica-cell">&nbsp;</td>
           </tr>
@@ -2881,18 +2870,18 @@ async function saveToDrive(options) {
           ${[0, 1, 2].map((i) => `
             <td><input class="rep-inp center" data-rep="${shiftKey}" data-path="casasExternas.${keyName}.${i}.cont" value="${esc(arr[i].cont)}" /></td>
             <td><input class="rep-inp center" data-rep="${shiftKey}" data-path="casasExternas.${keyName}.${i}.hora" value="${esc(arr[i].hora)}" /></td>
-            <td class="rubrica-cell">&nbsp;</td>
+            <td class="rubrica-cell${i < 2 ? ' conto-sep-right' : ''}">&nbsp;</td>
           `).join('')}
         </tr>`;
       };
 
       specificHtml = `
-        <div class="section-bar">Verificação / Conto Nocturno dos Reclusos Alojados nas Casas Externas</div>
+        <div class="section-bar">Verificação / Conto Noturno dos Reclusos Alojados nas Casas Externas</div>
         <table class="grid-table compact-table">
           <tr>
             <th style="width:16%;">Casas</th>
-            <th>Cont.</th><th>Hora</th><th style="width:11%;">Rubrica</th>
-            <th>Cont.</th><th>Hora</th><th style="width:11%;">Rubrica</th>
+            <th>Cont.</th><th>Hora</th><th style="width:11%;" class="conto-sep-right">Rubrica</th>
+            <th>Cont.</th><th>Hora</th><th style="width:11%;" class="conto-sep-right">Rubrica</th>
             <th>Cont.</th><th>Hora</th><th style="width:11%;">Rubrica</th>
           </tr>
           ${renderContoRow('Casa Saída', 'saida')}
@@ -3147,7 +3136,7 @@ async function saveToDrive(options) {
           <div class="section-bar">Movimento da População Prisional</div>
           <div class="pop-top-row">
             <label><strong>Transporte do dia anterior:</strong>
-              <input type="number" min="0" class="rep-num-inp" data-rep="${shiftKey}" data-path="pop.transporte" data-pop-calc="${shiftKey}" value="${esc(pop.transporte)}" />
+              <input type="number" min="0" class="rep-num-inp pop-transporte-inp" data-rep="${shiftKey}" data-path="pop.transporte" data-pop-calc="${shiftKey}" value="${esc(pop.transporte)}" />
             </label>
           </div>
 
@@ -3187,7 +3176,7 @@ async function saveToDrive(options) {
 
           <div class="pop-grid">
             <table class="grid-table compact-table">
-              <tr><th colspan="2">Efetivo por Setor</th></tr>
+              <tr><th colspan="2">Conto Geral</th></tr>
               <tr><th style="text-align:left;">Zona Prisional — 1.º Piso</th><td style="width:28%;"><input type="number" min="0" class="rep-num-inp" data-rep="${shiftKey}" data-path="pop.piso1" data-pop-calc="${shiftKey}" value="${esc(pop.piso1)}" /></td></tr>
               <tr><th style="text-align:left;">Zona Prisional — 2.º Piso</th><td><input type="number" min="0" class="rep-num-inp" data-rep="${shiftKey}" data-path="pop.piso2" data-pop-calc="${shiftKey}" value="${esc(pop.piso2)}" /></td></tr>
               <tr><th style="text-align:left;">Camarata</th><td><input type="number" min="0" class="rep-num-inp" data-rep="${shiftKey}" data-path="pop.camarata" data-pop-calc="${shiftKey}" value="${esc(pop.camarata)}" /></td></tr>
@@ -3195,7 +3184,7 @@ async function saveToDrive(options) {
               <tr><th style="text-align:left;">Admissão — Cela Disciplinar</th><td><input type="number" min="0" class="rep-num-inp" data-rep="${shiftKey}" data-path="pop.celaDisciplinar" data-pop-calc="${shiftKey}" value="${esc(pop.celaDisciplinar)}" /></td></tr>
               <tr><th style="text-align:left;">Casa de Saída</th><td><input type="number" min="0" class="rep-num-inp" data-rep="${shiftKey}" data-path="pop.casaSaida" data-pop-calc="${shiftKey}" value="${esc(pop.casaSaida)}" /></td></tr>
               <tr><th style="text-align:left;">Casa Regime Aberto</th><td><input type="number" min="0" class="rep-num-inp" data-rep="${shiftKey}" data-path="pop.casaRegimeAberto" data-pop-calc="${shiftKey}" value="${esc(pop.casaRegimeAberto)}" /></td></tr>
-              <tr class="tot-row"><th style="text-align:left;">Total Existente</th><td id="totExist-${shiftKey}"><strong>${pt.existente}</strong></td></tr>
+              <tr class="tot-row"><th style="text-align:left;">Total Existente</th><td id="totExist-${shiftKey}" class="pop-big-total"><strong>${pt.existente}</strong></td></tr>
             </table>
 
             <table class="grid-table compact-table">
@@ -3206,7 +3195,7 @@ async function saveToDrive(options) {
               <tr><th style="text-align:left;">Saídas Precárias</th><td><input type="number" min="0" class="rep-num-inp" data-rep="${shiftKey}" data-path="pop.saidasPrecarias" data-pop-calc="${shiftKey}" value="${esc(pop.saidasPrecarias)}" /></td></tr>
               <tr><th style="text-align:left;">Hospitalizados</th><td><input type="number" min="0" class="rep-num-inp" data-rep="${shiftKey}" data-path="pop.hospitalizados" data-pop-calc="${shiftKey}" value="${esc(pop.hospitalizados)}" /></td></tr>
               <tr><th style="text-align:left;">Evadidos</th><td><input type="number" min="0" class="rep-num-inp" data-rep="${shiftKey}" data-path="pop.evadidos" data-pop-calc="${shiftKey}" value="${esc(pop.evadidos)}" /></td></tr>
-              <tr class="tot-row"><th style="text-align:left;">Total Geral</th><td id="totGeral-${shiftKey}"><strong>${pt.totalGeral}</strong></td></tr>
+              <tr class="tot-row"><th style="text-align:left;">Total Geral</th><td id="totGeral-${shiftKey}" class="pop-big-total"><strong>${pt.totalGeral}</strong></td></tr>
               <tr><th style="text-align:left;">Trânsitos</th><td><input type="number" min="0" class="rep-num-inp" data-rep="${shiftKey}" data-path="pop.transitos" value="${esc(pop.transitos)}" /></td></tr>
             </table>
           </div>
@@ -4258,7 +4247,7 @@ async function saveToDrive(options) {
         refreshing = true;
         window.location.reload();
       });
-      navigator.serviceWorker.register('./sw.js?v=1.2.48').then((reg) => {
+      navigator.serviceWorker.register('./sw.js?v=1.2.49').then((reg) => {
         reg.update().catch(() => {});
         if (reg.waiting) {
           reg.waiting.postMessage({ type: 'SKIP_WAITING' });

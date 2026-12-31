@@ -458,7 +458,7 @@
       [],
       ['MOVIMENTO DA POPULAÇÃO PRISIONAL'],
       ['Transporte dia anterior', pop.transporte || '', 'Total Entrados (+) / Saídos (-)', `+${totalPlus} / -${totalMinus}`],
-      ['Efetivo por Setor', 'Valor', 'Resumo Geral', 'Valor'],
+      ['Conto Geral', 'Valor', 'Resumo Geral', 'Valor'],
       ['1.º Piso', pop.piso1 || '', 'Após Movimentos', aposMov],
       ['2.º Piso', pop.piso2 || '', 'Diferença (Exist. − Mov.)', diff],
       ['Camarata', pop.camarata || '', 'Noutros Estabelecimentos', pop.noutrosEp || ''],

@@ -1,4 +1,4 @@
-/* Escala EP v1.2.48 — Estilos Principais, Relatórios e Impressão A4 (Escala em 1 Folha Ampliada) */
+/* Escala EP v1.2.49 — Estilos Principais, Relatórios e Impressão A4 (Escala em 1 Folha Ampliada) */
 :root {
   --bg: #f1f5f9;
   --card: #ffffff;
@@ -571,9 +571,25 @@ body {
 
 .pop-top-row {
   display: flex;
-  justify-content: flex-end;
-  margin: 4px 0 6px;
-  font-size: 12px;
+  justify-content: center;
+  align-items: center;
+  margin: 6px 0 8px;
+  font-size: 13px;
+}
+.pop-transporte-inp {
+  width: 82px;
+  font-size: 15px !important;
+  font-weight: 800 !important;
+  padding: 3px 4px;
+}
+.pop-big-total,
+.pop-big-total strong {
+  font-size: 15px !important;
+  font-weight: 800 !important;
+}
+.grid-table th.conto-sep-right,
+.grid-table td.conto-sep-right {
+  border-right: 2.5px solid #0f172a !important;
 }
 .mov-split {
   display: grid;
@@ -895,9 +911,19 @@ body {
   .rel-page {
     page: relatorio-page;
     border: 1px solid #64748b;
-    margin: 11mm 7mm 7mm 16mm;
-    padding: 10px 9px 8px;
+    margin: 15mm 12mm 12mm 20mm;
+    padding: 12px 12px 10px;
     box-shadow: none;
+  }
+  .rel-page .pop-transporte-inp,
+  .rel-page .pop-big-total,
+  .rel-page .pop-big-total strong {
+    font-size: 13px !important;
+    font-weight: 800 !important;
+  }
+  .rel-page .grid-table th.conto-sep-right,
+  .rel-page .grid-table td.conto-sep-right {
+    border-right: 2.5px solid #0f172a !important;
   }
   .rel-page .rel-hdr {
     padding: 8px 10px 12px;

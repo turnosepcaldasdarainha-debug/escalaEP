@@ -1,4 +1,4 @@
-/* Escala EP v1.2.49 — Estilos Principais, Relatórios e Impressão A4 (Escala em 1 Folha Ampliada) */
+/* Escala EP v1.2.52 — Estilos Principais, Relatórios e Impressão A4 (Escala em 1 Folha Ampliada) */
 :root {
   --bg: #f1f5f9;
   --card: #ffffff;
@@ -496,7 +496,17 @@ body {
 .rel-actions { display: flex; gap: 6px; flex-wrap: wrap; }
 
 .rel-screen-hidden { display: none; }
-.rel-page { margin-bottom: 16px; padding: 14px; border: 1px solid #94a3b8; }
+.rel-page { margin-bottom: 16px; padding: 14px; border: 1px solid #94a3b8; font-size: 12.5px; }
+.rel-page .section-bar { font-size: 12px; }
+.rel-page .grid-table th,
+.rel-page .grid-table td,
+.rel-page .compact-table th,
+.rel-page .compact-table td { font-size: 12px; }
+.rel-page .rep-inp,
+.rel-page .rep-num-inp,
+.rel-page .rep-stat-inp { font-size: 12px; }
+.rel-page .mov-subhdr { font-size: 12px; }
+.rel-page .obs-textarea { font-size: 12px; }
 .rel-hdr {
   display: flex;
   justify-content: space-between;
@@ -509,8 +519,8 @@ body {
 }
 .rel-hdr.weekend { background: var(--wknd-bg); color: var(--wknd-text); }
 .rel-hdr.holiday { background: var(--hol-bg); color: var(--hol-text); }
-.rel-hdr-left h3 { margin: 0; font-size: 14.5px; text-transform: uppercase; }
-.rel-hdr-left p { margin: 4px 0 0; font-size: 12px; }
+.rel-hdr-left h3 { margin: 0; font-size: 16px; text-transform: uppercase; }
+.rel-hdr-left p { margin: 4px 0 0; font-size: 13px; }
 .rel-shift-tag {
   display: inline-block;
   margin-top: 5px !important;
@@ -518,10 +528,10 @@ body {
   color: #fff;
   padding: 3px 9px;
   border-radius: 4px;
-  font-size: 11px !important;
+  font-size: 12px !important;
   font-weight: 700;
 }
-.rel-hdr-right { text-align: right; font-size: 12px; }
+.rel-hdr-right { text-align: right; font-size: 13px; }
 .rel-visto { margin-bottom: 8px; font-weight: 600; }
 
 .rel-stats-row {
@@ -530,7 +540,7 @@ body {
   flex-wrap: wrap;
   align-items: center;
   margin: 4px 0 6px;
-  font-size: 12px;
+  font-size: 13px;
 }
 .rep-stat-inp {
   width: 56px;
@@ -574,17 +584,17 @@ body {
   justify-content: center;
   align-items: center;
   margin: 6px 0 8px;
-  font-size: 13px;
+  font-size: 14px;
 }
 .pop-transporte-inp {
   width: 82px;
-  font-size: 15px !important;
+  font-size: 16px !important;
   font-weight: 800 !important;
   padding: 3px 4px;
 }
 .pop-big-total,
 .pop-big-total strong {
-  font-size: 15px !important;
+  font-size: 16px !important;
   font-weight: 800 !important;
 }
 .grid-table th.conto-sep-right,
@@ -616,7 +626,7 @@ body {
 .diff-ok { background: #dcfce7; color: #166534; }
 .diff-err { background: #fee2e2; color: #991b1b; }
 
-.rel-footer { margin-top: 12px; font-size: 11px; }
+.rel-footer { margin-top: 12px; font-size: 12px; }
 .rel-place { text-align: center; margin: 0 0 10px; font-weight: 600; }
 .rel-sig-line {
   display: inline-block;
@@ -914,11 +924,29 @@ body {
     margin: 15mm 12mm 12mm 20mm;
     padding: 12px 12px 10px;
     box-shadow: none;
+    font-size: 11px;
   }
+  .rel-page .rel-hdr-left h3 { font-size: 15px; }
+  .rel-page .rel-hdr-left p,
+  .rel-page .rel-hdr-right,
+  .rel-page .rel-stats-row { font-size: 11.5px; }
+  .rel-page .rel-shift-tag { font-size: 11px !important; }
+  .rel-page .section-bar { font-size: 11px; }
+  .rel-page .grid-table th,
+  .rel-page .grid-table td,
+  .rel-page .compact-table th,
+  .rel-page .compact-table td { font-size: 10.5px; }
+  .rel-page .rep-inp,
+  .rel-page .rep-num-inp,
+  .rel-page .rep-stat-inp { font-size: 10.5px; }
+  .rel-page .mov-subhdr { font-size: 10.5px; }
+  .rel-page .pop-top-row { font-size: 12px; }
+  .rel-page .obs-textarea { font-size: 10.5px; }
+  .rel-page .rel-footer { font-size: 11px; }
   .rel-page .pop-transporte-inp,
   .rel-page .pop-big-total,
   .rel-page .pop-big-total strong {
-    font-size: 13px !important;
+    font-size: 14.5px !important;
     font-weight: 800 !important;
   }
   .rel-page .grid-table th.conto-sep-right,

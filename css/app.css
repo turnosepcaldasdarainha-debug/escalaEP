@@ -1,9 +1,11 @@
-/* Escala EP v1.2.58 — Estilos Principais, Relatórios e Impressão A4 (Escala em 1 Folha Ampliada) */
+/* Escala EP v1.2.68 — Modelo Híbrido (Base Limpa + Cabeçalhos #334155), Relatórios e Impressão A4 com Marca de Furação (148.5mm) */
 :root {
   --bg: #f1f5f9;
   --card: #ffffff;
   --border: #cbd5e1;
+  --border-soft: #e2e8f0;
   --primary: #0f172a;
+  --slate-hdr: #334155;
   --accent: #1d4ed8;
   --t0: #7f1d1d;
   --t1: #0f766e;
@@ -20,6 +22,7 @@
   --hol-bg: #fee2e2;
   --hol-border: #dc2626;
   --hol-text: #991b1b;
+  --doc-font: 'Calibri', 'Segoe UI', -apple-system, BlinkMacSystemFont, sans-serif;
 }
 
 * { box-sizing: border-box; }
@@ -43,7 +46,7 @@ body {
   position: sticky;
   top: 0;
   z-index: 40;
-  box-shadow: 0 2px 6px rgba(0,0,0,0.2);
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.2);
 }
 
 .brand { display: flex; align-items: center; gap: 10px; }
@@ -61,8 +64,8 @@ body {
 .controls { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 
 .btn {
-  border: 1px solid rgba(255,255,255,0.2);
-  background: rgba(255,255,255,0.1);
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  background: rgba(255, 255, 255, 0.1);
   color: #fff;
   padding: 7px 12px;
   border-radius: 6px;
@@ -71,7 +74,7 @@ body {
   font-weight: 600;
   transition: background 0.15s;
 }
-.btn:hover { background: rgba(255,255,255,0.2); }
+.btn:hover { background: rgba(255, 255, 255, 0.2); }
 .btn-accent { background: #2563eb; border-color: #3b82f6; }
 .btn-accent:hover { background: #1d4ed8; }
 .btn-green { background: #059669; border-color: #10b981; }
@@ -100,7 +103,7 @@ body {
   display: flex;
   align-items: center;
   gap: 5px;
-  background: rgba(255,255,255,0.12);
+  background: rgba(255, 255, 255, 0.12);
   padding: 3px 6px;
   border-radius: 6px;
 }
@@ -121,7 +124,7 @@ body {
   border-radius: 999px;
   white-space: nowrap;
 }
-.day-badge.weekday { background: rgba(255,255,255,0.2); color: #e2e8f0; }
+.day-badge.weekday { background: rgba(255, 255, 255, 0.2); color: #e2e8f0; }
 .day-badge.weekend { background: #f59e0b; color: #1e293b; }
 .day-badge.holiday { background: #dc2626; color: #fff; }
 
@@ -163,7 +166,7 @@ body {
   border: 1px solid var(--border);
   border-radius: 8px;
   padding: 12px;
-  box-shadow: 0 1px 2px rgba(0,0,0,0.04);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04);
 }
 .card h2, .card h3 { margin: 0 0 10px; font-size: 15px; }
 
@@ -217,76 +220,117 @@ body {
   font-weight: 600;
 }
 
-/* Official Sheet Styling */
-.sheet-doc {
+/* ==================== BASE DOS DOCUMENTOS (MODELO HÍBRIDO + MARCA DE FURAÇÃO) ==================== */
+.sheet-doc,
+.chamada-sheet,
+.rel-page {
+  position: relative;
   background: #fff;
-  border: 1px solid #94a3b8;
+  font-family: var(--doc-font);
+  color: #1e293b;
+  letter-spacing: 0.01em;
+  border: 1px solid var(--border);
   border-radius: 6px;
-  padding: 14px;
+  padding: 14px 16px 14px 16mm;
 }
+
+/* Marca de furação discreta (visível no ecrã e exata a 148.5mm na impressão A4) */
+.sheet-doc::before,
+.chamada-sheet::before,
+.rel-page::before {
+  content: '';
+  position: absolute;
+  left: 4mm;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 7mm;
+  height: 0;
+  border-top: 1px solid #94a3b8;
+  pointer-events: none;
+  z-index: 20;
+}
+
 .sheet-doc-copy { display: none; }
 .simplex-blank-page { display: none; }
 
-.diurno-highlight-box {
-  border: 2px solid #0f172a;
-  border-radius: 6px;
-  padding: 5px 6px;
-  margin: 8px 0;
-  background: #f8fafc;
-}
-.diurno-highlight-box .section-bar {
-  margin-top: 0;
-  background: #0f172a;
-}
-.diurno-highlight-box .grid-table th {
+/* Cabeçalhos de secção ardósia (#334155), texto branco a negrito, SEM barra vertical esquerda */
+.section-bar {
+  background: var(--slate-hdr);
+  color: #fff;
+  padding: 4px 9px;
+  font-size: 11px;
+  font-weight: 700;
   text-transform: uppercase;
-  background: #e2e8f0;
-  border-color: #475569;
+  letter-spacing: 0.04em;
+  margin: 10px 0 4px;
+  border-radius: 2px;
+  border-left: none;
 }
-.diurno-highlight-box .grid-table td {
-  border-color: #475569;
-}
-.diurno-highlight-box .slot-cell {
-  height: 28px;
-  font-size: 13.5px;
-  font-weight: 800;
-}
-.post-boxes-row {
-  display: grid;
-  gap: 6px;
+
+/* Tabelas minimalistas (linhas horizontais suaves, sem traços verticais desnecessários) */
+.grid-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12px;
   margin-bottom: 6px;
+  border-top: 0.75px solid var(--border);
+  border-bottom: 0.75px solid var(--border);
 }
-.post-row-1 { grid-template-columns: 2fr 2fr 2fr 3fr 1.25fr; }
-.post-row-2 { grid-template-columns: 2fr 2fr 2fr 3fr 1.15fr 1.15fr; }
-.post-row-3 { grid-template-columns: 2fr 4fr 4fr 2fr; }
-.post-box-table {
-  margin-bottom: 0 !important;
-  border: 1.5px solid #0f172a;
+.grid-table th,
+.grid-table td {
+  border-left: none;
+  border-right: none;
+  border-top: 0.75px solid var(--border);
+  border-bottom: 0.5px solid var(--border-soft);
+  padding: 3.5px 5px;
+  text-align: center;
+  vertical-align: middle;
 }
-@media (max-width: 720px) {
-  .post-row-1, .post-row-2, .post-row-3 {
-    grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
-  }
+.grid-table th {
+  background: #f8fafc;
+  color: #334155;
+  font-weight: 600;
+  font-size: 10.5px;
+  border-bottom: 0.75px solid var(--border);
 }
+.compact-table th,
+.compact-table td {
+  padding: 2.5px 4px;
+  font-size: 11px;
+}
+
+/* ==================== ESCALA DIÁRIA (ECRÃ) ==================== */
 .sheet-header {
   display: flex;
   justify-content: space-between;
   align-items: flex-start;
-  gap: 10px;
-  border-bottom: 2px solid #0f172a;
-  padding-bottom: 6px;
-  margin-bottom: 8px;
+  gap: 12px;
+  border-bottom: 1.5px solid var(--slate-hdr);
+  padding: 4px 2px 10px;
+  margin-bottom: 10px;
 }
-.sheet-title h2 { margin: 0; font-size: 16px; text-transform: uppercase; }
-.sheet-title p { margin: 2px 0 0; font-size: 12px; color: #334155; }
+.sheet-title h2 {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 700;
+  text-transform: uppercase;
+  color: #0f172a;
+  letter-spacing: 0.02em;
+}
+.sheet-title p {
+  margin: 3px 0 0;
+  font-size: 12px;
+  color: #475569;
+}
 .sheet-date-box {
   text-align: right;
-  font-weight: 700;
-  font-size: 13px;
+  font-weight: 600;
+  font-size: 12.5px;
   padding: 5px 10px;
-  border-radius: 6px;
-  border: 1px solid #cbd5e1;
+  border-radius: 4px;
+  border: 0.75px solid var(--border);
   background: #f8fafc;
+  color: #0f172a;
 }
 .sheet-date-box.weekend {
   background: var(--wknd-bg);
@@ -298,44 +342,83 @@ body {
   border-color: var(--hol-border);
   color: var(--hol-text);
 }
-.date-weekday { font-size: 11px; letter-spacing: 0.4px; opacity: 0.9; }
-.date-main { font-size: 14px; font-weight: 800; }
+.date-weekday { font-size: 10.5px; letter-spacing: 0.4px; opacity: 0.9; }
+.date-main { font-size: 13.5px; font-weight: 700; }
 .date-tags { margin-top: 2px; display: flex; justify-content: flex-end; gap: 4px; flex-wrap: wrap; }
 .date-tag {
-  font-size: 10px;
+  font-size: 9.5px;
   font-weight: 700;
   padding: 1px 6px;
-  border-radius: 4px;
+  border-radius: 3px;
   text-transform: uppercase;
 }
 .weekend-tag { background: #d97706; color: #fff; }
 .holiday-tag { background: #dc2626; color: #fff; }
 
-.section-bar {
-  background: #1e293b;
-  color: #fff;
-  padding: 4px 9px;
-  font-size: 11px;
-  font-weight: 700;
-  text-transform: uppercase;
-  margin: 9px 0 4px;
-  border-radius: 4px;
+/* Chefia, T0, T3 e Resumo — sem negrito para reduzir ruído visual */
+.sheet-doc .table-chefia td,
+.sheet-doc .table-chefia .slot-cell,
+.sheet-doc .table-t0 td,
+.sheet-doc .table-t0 .slot-cell,
+.sheet-doc .table-t3 td,
+.sheet-doc .table-t3 .slot-cell {
+  font-weight: 400;
+  color: #1e293b;
+}
+.sheet-doc .table-summary td,
+.sheet-doc .table-summary-hr td,
+.sheet-doc .table-swaps td {
+  font-weight: 400;
+  color: #1e293b;
 }
 
-.grid-table {
-  width: 100%;
-  border-collapse: collapse;
-  font-size: 12px;
+/* Bloco Diurno (T1, T2 e Horário Rígido) em destaque limpo e estruturado */
+.diurno-highlight-box {
+  border: 1.2px solid var(--slate-hdr);
+  border-radius: 4px;
+  padding: 6px;
+  margin: 9px 0;
+  background: #f8fafc;
+}
+.diurno-highlight-box .section-bar {
+  margin-top: 0;
+  background: var(--slate-hdr);
+}
+.diurno-highlight-box .grid-table {
+  background: #fff;
+  border: 0.75px solid var(--border);
+}
+.diurno-highlight-box .grid-table th {
+  text-transform: uppercase;
+  background: #f1f5f9;
+  color: #334155;
+  border-bottom: 0.75px solid #94a3b8;
+  font-size: 10px;
+}
+.diurno-highlight-box .slot-cell {
+  height: 27px;
+  font-size: 13px;
+  font-weight: 600;
+  color: #0f172a;
+}
+
+.post-boxes-row {
+  display: grid;
+  gap: 6px;
   margin-bottom: 6px;
 }
-.grid-table th, .grid-table td {
-  border: 1px solid #94a3b8;
-  padding: 3px 5px;
-  text-align: center;
-  vertical-align: middle;
+.post-row-1 { grid-template-columns: 2fr 2fr 2fr 3fr 1.25fr; }
+.post-row-2 { grid-template-columns: 2fr 2fr 2fr 3fr 1.15fr 1.15fr; }
+.post-row-3 { grid-template-columns: 2fr 4fr 4fr 2fr; }
+.post-box-table {
+  margin-bottom: 0 !important;
+  border: 0.75px solid #94a3b8 !important;
 }
-.grid-table th { background: #f1f5f9; font-weight: 700; font-size: 11px; }
-.compact-table th, .compact-table td { padding: 2px 4px; font-size: 11px; }
+@media (max-width: 720px) {
+  .post-row-1, .post-row-2, .post-row-3 {
+    grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+  }
+}
 
 .summary-split {
   display: grid;
@@ -353,9 +436,11 @@ body {
   .summary-split, .extras-grid, .chamada-footer-grid, .mov-split, .pop-grid { grid-template-columns: 1fr; }
 }
 
-.dilig-box label {
-  font-weight: 700;
+.dilig-box label,
+.escala-obs-label {
+  font-weight: 600;
   font-size: 11px;
+  color: #334155;
   display: block;
   margin-bottom: 2px;
 }
@@ -365,16 +450,33 @@ body {
   cursor: pointer;
   min-width: 34px;
   height: 25px;
-  font-weight: 700;
+  font-weight: 400;
   background: #fff;
   transition: background 0.12s;
 }
-.slot-cell:hover { background: #eff6ff; outline: 2px solid #3b82f6; }
+.slot-cell:hover { background: #eff6ff; outline: 1.5px solid #3b82f6; }
 .slot-cell.empty { color: #cbd5e1; font-weight: 400; }
 .slot-cell.restricted-warn {
   background: var(--err-bg) !important;
   color: #991b1b;
   outline: 1px solid var(--err-border);
+}
+
+/* Rendições — Zona Prisional (12h00): sombreado com riscado diagonal quando vazia */
+.slot-cell.rendicao-hatch {
+  background: repeating-linear-gradient(
+    -45deg,
+    #f8fafc,
+    #f8fafc 4px,
+    #cbd5e1 4px,
+    #cbd5e1 5px
+  ) !important;
+  color: transparent !important;
+  -webkit-print-color-adjust: exact;
+  print-color-adjust: exact;
+}
+.slot-cell.rendicao-hatch:hover {
+  outline: 1.5px solid #64748b;
 }
 
 .warnings-box {
@@ -390,40 +492,45 @@ body {
 .obs-textarea {
   width: 100%;
   min-height: 48px;
-  border: 1px solid #94a3b8;
-  border-radius: 4px;
+  border: 0.75px solid var(--border);
+  border-radius: 3px;
   padding: 5px;
   font-family: inherit;
-  font-size: 11px;
+  font-size: 11.2px;
+  font-weight: 400;
+  color: #1e293b;
 }
 .mini-textarea { min-height: 32px; }
 .ocorrencias-ta { min-height: 75px; overflow-y: hidden; resize: none; }
-.ocorrencias-print-mirror { display: none; }
+.ocorrencias-print-mirror,
+.rel-obs-print-mirror { display: none; }
 
 .sign-line {
   margin-top: 14px;
-  text-align: center;
-  font-weight: 700;
-  font-size: 12px;
+  text-align: right;
+  font-weight: 600;
+  font-size: 11.5px;
+  color: #334155;
 }
 
-/* Chamada Sheets */
-.chamada-sheet { margin-bottom: 16px; padding: 14px; border: 1px solid #94a3b8; }
+/* ==================== FOLHAS DE CHAMADA (ECRÃ) ==================== */
+.chamada-sheet { margin-bottom: 16px; }
 .chamada-hdr {
   text-align: center;
-  border-bottom: 2px solid #0f172a;
-  padding: 6px 8px;
+  border-bottom: 1.5px solid var(--slate-hdr);
+  padding: 6px 8px 10px;
   margin-bottom: 10px;
-  border-radius: 4px 4px 0 0;
+  border-radius: 2px 2px 0 0;
 }
 .chamada-hdr.weekend { background: var(--wknd-bg); color: var(--wknd-text); }
 .chamada-hdr.holiday { background: var(--hol-bg); color: var(--hol-text); }
-.chamada-hdr h3 { margin: 0; font-size: 14px; }
-.chamada-sub { margin: 3px 0 2px; font-weight: 700; font-size: 13px; }
-.chamada-date { margin: 0; font-size: 12px; }
-.handwrite-row td { height: 30px; }
+.chamada-hdr h3 { margin: 0; font-size: 15px; font-weight: 700; color: #0f172a; }
+.chamada-sub { margin: 3px 0 2px; font-weight: 600; font-size: 12.5px; color: #334155; }
+.chamada-date { margin: 0; font-size: 12px; color: #475569; }
+.chamada-table-elements td strong,
+.chamada-table-swaps td strong { font-weight: 400; }
 .chamada-obs-box { margin: 8px 0; }
-.chamada-obs-box label { display: block; font-size: 11px; font-weight: 700; margin-bottom: 2px; }
+.chamada-obs-box label { display: block; font-size: 11px; font-weight: 600; color: #334155; margin-bottom: 2px; }
 .chamada-footer-grid {
   display: grid;
   grid-template-columns: 200px 1fr;
@@ -433,10 +540,10 @@ body {
 .stat-input {
   width: 100%;
   border: none;
-  border-bottom: 1px dotted #64748b;
+  border-bottom: 0.75px dotted #94a3b8;
   text-align: center;
-  font-weight: 700;
-  font-size: 12px;
+  font-weight: 600;
+  font-size: 11.5px;
   padding: 2px;
   background: transparent;
 }
@@ -469,7 +576,7 @@ body {
 .chamada-modal-form { display: flex; flex-direction: column; gap: 6px; margin-bottom: 10px; }
 .chamada-modal-row { display: flex; gap: 6px; align-items: center; }
 
-/* Relatórios dos Graduados */
+/* ==================== RELATÓRIOS DOS GRADUADOS (ECRÃ) ==================== */
 .rel-toolbar {
   display: flex;
   justify-content: space-between;
@@ -490,50 +597,41 @@ body {
   font-weight: 700;
 }
 .subtab-btn.active {
-  background: var(--primary);
+  background: var(--slate-hdr);
   color: #fff;
-  border-color: var(--primary);
+  border-color: var(--slate-hdr);
 }
 .rel-actions { display: flex; gap: 6px; flex-wrap: wrap; }
 
 .rel-screen-hidden { display: none; }
-.rel-page { margin-bottom: 16px; padding: 14px; border: 1px solid #94a3b8; font-size: 12.5px; font-family: 'Calibri', 'Segoe UI', 'Trebuchet MS', -apple-system, BlinkMacSystemFont, sans-serif; color: #1e293b; letter-spacing: 0.01em; }
-.rel-page .section-bar { font-size: 12px; }
-.rel-page .grid-table th,
-.rel-page .grid-table td,
-.rel-page .compact-table th,
-.rel-page .compact-table td { font-size: 12px; }
-.rel-page .rep-inp,
-.rel-page .rep-num-inp,
-.rel-page .rep-stat-inp { font-size: 12px; }
-.rel-page .mov-subhdr { font-size: 12px; }
-.rel-page .obs-textarea { font-size: 12px; }
+.rel-page { margin-bottom: 16px; font-size: 11.2px; }
+.rel-page .section-bar { font-size: 11px; }
 .rel-hdr {
   display: flex;
   justify-content: space-between;
   align-items: flex-start;
   gap: 12px;
-  border-bottom: 2px solid #0f172a;
-  padding: 10px 10px 12px;
-  margin-bottom: 12px;
-  border-radius: 4px 4px 0 0;
+  border-bottom: 1.5px solid var(--slate-hdr);
+  padding: 8px 4px 10px;
+  margin-bottom: 10px;
+  border-radius: 2px 2px 0 0;
 }
-.rel-hdr.weekend { background: var(--wknd-bg); color: var(--wknd-text); }
-.rel-hdr.holiday { background: var(--hol-bg); color: var(--hol-text); }
-.rel-hdr-left h3 { margin: 0; font-size: 16px; text-transform: uppercase; }
-.rel-hdr-left p { margin: 4px 0 0; font-size: 13px; }
+.rel-hdr.weekend { background: var(--wknd-bg); color: var(--wknd-text); padding: 8px 10px 10px; }
+.rel-hdr.holiday { background: var(--hol-bg); color: var(--hol-text); padding: 8px 10px 10px; }
+.rel-hdr-left h3 { margin: 0; font-size: 15.5px; text-transform: uppercase; color: #0f172a; }
+.rel-hdr-left p { margin: 3px 0 0; font-size: 12.5px; color: #334155; }
 .rel-shift-tag {
   display: inline-block;
   margin-top: 5px !important;
-  background: #0f172a;
-  color: #fff;
-  padding: 3px 9px;
-  border-radius: 4px;
-  font-size: 12px !important;
-  font-weight: 700;
+  background: var(--slate-hdr);
+  color: #fff !important;
+  padding: 2.5px 9px;
+  border-radius: 3px;
+  font-size: 11px !important;
+  font-weight: 600;
 }
-.rel-hdr-right { text-align: right; font-size: 13px; }
-.rel-visto { margin-bottom: 8px; font-weight: 600; }
+.rel-hdr-right { text-align: right; font-size: 12px; color: #334155; }
+.rel-visto { margin-bottom: 7px; font-weight: 500; }
 
 .rel-stats-row {
   display: flex;
@@ -542,7 +640,7 @@ body {
   flex-wrap: wrap;
   align-items: center;
   margin: 5px 0 7px;
-  font-size: 13px;
+  font-size: 12px;
 }
 .rel-stat-item {
   display: inline-flex;
@@ -550,31 +648,46 @@ body {
   gap: 6px;
   white-space: nowrap;
 }
+.rel-svc-num {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 24px;
+  height: 22px;
+  padding: 0 5px;
+  border: 0.75px solid #94a3b8;
+  background: #fff;
+  font-weight: 400;
+  font-size: 11.2px;
+  line-height: 1;
+  color: #1e293b;
+}
 .rep-stat-box,
 .rep-stat-inp {
   min-width: 34px;
   height: 24px;
-  border: 1.5px solid #334155;
-  border-radius: 3px;
+  border: 0.75px solid #64748b;
+  border-radius: 2px;
   background: #fff;
   padding: 1px 5px;
   text-align: center;
-  font-weight: 700;
+  font-weight: 600;
   font-family: inherit;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  box-sizing: border-box;
 }
-.rep-stat-inp {
-  width: 44px;
-}
+.rep-stat-inp { width: 44px; font-size: 11.2px; }
+
+/* Campos editáveis dos relatórios: 11.2px sem negrito */
 .rep-inp {
   width: 100%;
   border: none;
   background: transparent;
   font-family: inherit;
-  font-size: 11px;
+  font-size: 11.2px;
+  font-weight: 400;
+  color: #1e293b;
   padding: 1px 2px;
   outline: none;
 }
@@ -585,45 +698,117 @@ body {
   cursor: pointer;
   text-align-last: center;
   padding: 1px 0;
+  font-weight: 400;
 }
 .rep-num-inp {
   width: 72px;
-  border: 1px solid #cbd5e1;
-  border-radius: 3px;
+  border: 0.75px solid var(--border);
+  border-radius: 2px;
   text-align: center;
-  font-weight: 700;
-  font-size: 11px;
+  font-weight: 400;
+  font-size: 11.2px;
+  color: #1e293b;
   padding: 2px;
   background: #fff;
 }
+
+/* Secções a 11.2px sem negrito (Elementos, Rotações, Grades, Pátio, Casas Externas, Obs.) */
+.rel-page .rel-table-elements td,
+.rel-page .rel-table-elements td strong,
+.rel-page .rel-table-elements .rep-inp,
+.rel-page .rel-table-rotacoes td,
+.rel-page .rel-table-rotacoes .rep-inp,
+.rel-page .rel-table-rotacoes .rep-rot-select,
+.rel-page .rel-table-grades td,
+.rel-page .rel-table-grades .rep-inp,
+.rel-page .rel-table-patio td,
+.rel-page .rel-table-patio .rep-inp,
+.rel-page .rel-table-casas td,
+.rel-page .rel-table-casas .rep-inp,
+.rel-page .rel-table-swaps td,
+.rel-page .rel-table-swaps td strong,
+.rel-page .rel-table-swaps .rep-inp,
+.rel-page .rel-obs-ta,
+.rel-page .ocorrencias-ta {
+  font-size: 11.2px;
+  font-weight: 400;
+}
+
+.rel-obs-wrap { margin-top: 6px; }
+.rel-obs-label {
+  font-weight: 600;
+  font-size: 11px;
+  color: #334155;
+  display: block;
+  margin-bottom: 2px;
+}
+
 .rubrica-cell { background: #fafafa; }
 
+/* Movimento da População: Transporte, Conto Geral e Resumo Geral */
 .pop-top-row {
   display: flex;
   justify-content: center;
   align-items: center;
   margin: 6px 0 8px;
-  font-size: 14px;
+  font-size: 12.5px;
+}
+.pop-transporte-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 600;
+  color: #334155;
 }
 .pop-transporte-inp {
-  width: 64px;
-  height: 28px;
-  margin-left: 6px;
-  border: 1.5px solid #334155 !important;
-  border-radius: 3px;
-  background: #fff !important;
-  font-size: 16px !important;
-  font-weight: 800 !important;
-  padding: 2px 4px;
+  width: 72px;
+  height: 29px;
+  border: 1.2px solid #475569 !important;
+  border-radius: 2px;
+  background: #f1f5f9 !important;
+  font-size: 13.5px !important;
+  font-weight: 700 !important;
+  color: #0f172a;
+  padding: 2px 5px;
 }
-.pop-big-total,
-.pop-big-total strong {
-  font-size: 16px !important;
-  font-weight: 800 !important;
+
+/* Descrições do Conto Geral e Resumo Geral reduzidas para 9.5px; números mantêm-se legíveis */
+.rel-page .rel-table-conto tr:not(.tot-row) th:first-child,
+.rel-page .rel-table-resumo tr:not(.tot-row) th:first-child {
+  font-size: 9.5px;
+  font-weight: 400;
+  color: #334155;
 }
+.rel-page .rel-table-conto td,
+.rel-page .rel-table-resumo td,
+.rel-page .rel-table-conto td strong,
+.rel-page .rel-table-resumo td strong {
+  font-size: 11.2px;
+  font-weight: 400;
+}
+
+/* Destaque de Total Existente e Total Geral (13.5px, negrito 700, fundo #f1f5f9, borda 1.2px #475569) */
+.rel-page .rel-table-conto tr.tot-row th,
+.rel-page .rel-table-resumo tr.tot-row th {
+  background: #f1f5f9;
+  color: #0f172a;
+  font-size: 10px;
+  font-weight: 700;
+  border-top: 1.2px solid #475569;
+  border-bottom: 1.2px solid #475569;
+}
+.rel-page .pop-big-total,
+.rel-page .pop-big-total strong {
+  background: #f1f5f9 !important;
+  color: #0f172a !important;
+  font-size: 13.5px !important;
+  font-weight: 700 !important;
+  border: 1.2px solid #475569 !important;
+}
+
 .grid-table th.conto-sep-right,
 .grid-table td.conto-sep-right {
-  border-right: 2.5px solid #0f172a !important;
+  border-right: 1.5px solid #475569 !important;
 }
 .mov-split {
   display: grid;
@@ -636,40 +821,45 @@ body {
   justify-content: space-between;
   align-items: center;
   font-size: 11px;
-  font-weight: 700;
+  font-weight: 600;
   background: #e2e8f0;
-  padding: 3px 6px;
-  border-radius: 4px 4px 0 0;
+  color: #1e293b;
+  padding: 3px 7px;
+  border-radius: 2px 2px 0 0;
 }
 .pop-grid {
   display: grid;
   grid-template-columns: 1fr 1fr;
-  gap: 8px;
+  gap: 10px;
 }
-.tot-row th, .tot-row td { background: #f1f5f9; font-weight: 800; }
+.tot-row th, .tot-row td { background: #f1f5f9; font-weight: 700; }
 .diff-ok { background: #dcfce7; color: #166534; }
 .diff-err { background: #fee2e2; color: #991b1b; }
 
-.rel-footer { margin-top: 12px; font-size: 12px; }
-.rel-place { text-align: center; margin: 0 0 10px; font-weight: 600; }
-.rel-sig-line {
-  display: inline-block;
-  margin-top: 26px;
+.rel-grad-print { display: none; }
+.rel-grad-ctrl { display: inline-flex; align-items: center; gap: 4px; margin-left: 4px; }
+.rel-grad-select {
+  font-family: inherit;
+  font-size: 11px;
+  padding: 1px 4px;
+  border: 1px solid #cbd5e1;
+  border-radius: 3px;
+  background: #fff;
+  color: #0f172a;
 }
-@media print {
-  .rel-sig-line {
-    margin-top: 22px;
-  }
-}
+
+.rel-footer { margin-top: 12px; font-size: 11.5px; color: #334155; }
+.rel-place { text-align: center; margin: 0 0 10px; font-weight: 500; }
+.rel-sig-line { display: inline-block; margin-top: 24px; }
 .rel-sigs {
   display: grid;
   grid-template-columns: 1fr 1fr;
   gap: 20px;
   text-align: center;
-  font-weight: 700;
+  font-weight: 600;
 }
 
-/* Profiles Table */
+/* ==================== PERFIS / MODAL / TOAST ==================== */
 .profiles-table { width: 100%; border-collapse: collapse; font-size: 13px; }
 .profiles-table th, .profiles-table td { border-bottom: 1px solid #e2e8f0; padding: 8px 6px; text-align: left; }
 .profiles-table th { background: #f8fafc; font-weight: 700; }
@@ -693,7 +883,6 @@ body {
   font-weight: 600;
 }
 
-/* Modal */
 .modal-backdrop {
   position: fixed;
   inset: 0;
@@ -714,7 +903,7 @@ body {
   display: flex;
   flex-direction: column;
   overflow: hidden;
-  box-shadow: 0 12px 30px rgba(0,0,0,0.3);
+  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.3);
 }
 .modal-hdr {
   padding: 12px 14px;
@@ -772,138 +961,184 @@ body {
   font-size: 13px;
   font-weight: 600;
   z-index: 200;
-  box-shadow: 0 4px 12px rgba(0,0,0,0.25);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.25);
 }
 .toast.hidden { display: none; }
 .hidden { display: none !important; }
 
-/* Print A4 */
+/* ==================== IMPRESSÃO A4 (MARCA DE FURAÇÃO A 148.5mm / 4mm / 7mm) ==================== */
 @page escala-page { size: A4 portrait; margin: 0; }
 @page chamada-page { size: A4 portrait; margin: 0; }
 @page relatorio-page { size: A4 portrait; margin: 0; }
 
 @media print {
-  body { background: #fff; font-size: 10px; }
+  html, body {
+    width: 210mm;
+    margin: 0 !important;
+    padding: 0 !important;
+    background: #fff;
+    font-size: 10px;
+  }
   .topbar, .tabs, .sidebar-panel, .warnings-box, .no-print, #tabPerfis, #tabConfig {
     display: none !important;
   }
   .container { max-width: 100%; margin: 0; padding: 0; }
   .layout-grid { display: block; }
 
-  /* Escala de Serviço — 1 folha A4 vertical equilibrada e legível */
+  /* Esconder setas de inputs numéricos em impressão */
+  input[type="number"]::-webkit-outer-spin-button,
+  input[type="number"]::-webkit-inner-spin-button {
+    -webkit-appearance: none;
+    margin: 0;
+  }
+  input[type="number"] {
+    -moz-appearance: textfield;
+    appearance: textfield;
+  }
+
+  /* Caixa base física A4 — (0,0) coincide com a borda do papel para alinhamento exato da marca de furação */
+  .sheet-doc,
+  .chamada-sheet,
+  .rel-page {
+    position: relative;
+    width: 210mm;
+    max-width: 210mm;
+    margin: 0 !important;
+    padding: 11mm 9mm 8mm 16mm;
+    border: none !important;
+    border-radius: 0 !important;
+    box-shadow: none !important;
+    background: #fff !important;
+    font-family: var(--doc-font);
+    box-sizing: border-box;
+  }
+
+  /* Marca de furação exata: 148.5mm do topo, 4mm da esquerda, 7mm de comprimento */
+  .sheet-doc::before,
+  .chamada-sheet::before,
+  .rel-page::before {
+    top: 148.5mm !important;
+    left: 4mm !important;
+    width: 7mm !important;
+    transform: none !important;
+    border-top: 0.75px solid #64748b !important;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+
+  /* Bordas limpas de impressão (sem verticais supérfluas) */
+  .grid-table {
+    border-top: 0.75px solid #cbd5e1;
+    border-bottom: 0.75px solid #cbd5e1;
+  }
+  .grid-table th,
+  .grid-table td {
+    border-left: none !important;
+    border-right: none !important;
+    border-top: 0.75px solid #cbd5e1;
+    border-bottom: 0.5px solid #e2e8f0;
+  }
+  .grid-table th.conto-sep-right,
+  .grid-table td.conto-sep-right {
+    border-right: 1.5px solid #475569 !important;
+  }
+
+  .section-bar {
+    background: var(--slate-hdr) !important;
+    color: #fff !important;
+    border-left: none !important;
+    border-radius: 1px;
+    page-break-after: avoid;
+    break-after: avoid;
+  }
+
+  /* --- 1. ESCALA DIÁRIA (1 folha A4) --- */
   .sheet-doc {
     page: escala-page;
-    border: none;
-    padding: 12mm 8mm 5mm 17mm;
+    min-height: 165mm;
     font-size: 9.5px;
     line-height: 1.15;
   }
-  .sheet-doc .post-boxes-row {
-    gap: 4px;
-    margin-bottom: 3.5px;
-    page-break-inside: avoid;
+  .sheet-doc .sheet-header {
+    padding: 0 0 8px;
+    margin-bottom: 8px;
+    border-bottom: 1.5px solid var(--slate-hdr);
   }
-  .sheet-doc .post-box-table {
-    margin-bottom: 0 !important;
-    border: 1.5px solid #0f172a;
+  .sheet-doc .sheet-title h2 { font-size: 14.5px; line-height: 1.18; }
+  .sheet-doc .sheet-title p { font-size: 10px; margin-top: 2px; }
+  .sheet-doc .sheet-date-box { padding: 4px 8px; font-size: 10px; }
+  .sheet-doc .date-weekday { font-size: 9px; }
+  .sheet-doc .date-main { font-size: 11.5px; }
+
+  .sheet-doc .section-bar {
+    margin: 5px 0 2px;
+    padding: 2.5px 7px;
+    font-size: 9.8px;
+    letter-spacing: 0.03em;
   }
+  .sheet-doc .grid-table { margin-bottom: 3px; page-break-inside: avoid; break-inside: avoid; }
+  .sheet-doc .grid-table th { padding: 2px 3.5px; font-size: 9px; line-height: 1.12; }
+  .sheet-doc .grid-table td { padding: 2px 3.5px; font-size: 10px; line-height: 1.15; }
+  .sheet-doc .compact-table th { padding: 2px 3px; font-size: 8.8px; }
+  .sheet-doc .compact-table td { padding: 2px 3px; font-size: 9.5px; }
+
+  /* Chefia, T0 e T3 sem negrito na impressão */
+  .sheet-doc .table-chefia td,
+  .sheet-doc .table-chefia .slot-cell,
+  .sheet-doc .table-t0 td,
+  .sheet-doc .table-t0 .slot-cell,
+  .sheet-doc .table-t3 td,
+  .sheet-doc .table-t3 .slot-cell {
+    height: 21px;
+    font-size: 11.2px;
+    font-weight: 400 !important;
+    color: #0f172a;
+  }
+  .sheet-doc .table-summary td,
+  .sheet-doc .table-summary-hr td,
+  .sheet-doc .table-swaps td {
+    font-size: 9.8px;
+    font-weight: 400 !important;
+    color: #0f172a;
+    line-height: 1.16;
+  }
+
   .sheet-doc .diurno-highlight-box {
-    border: 2px solid #0f172a;
-    border-radius: 4px;
-    padding: 2.5px 4px;
-    margin: 3.5px 0;
+    border: 1.2px solid var(--slate-hdr);
+    border-radius: 3px;
+    padding: 3.5px 4.5px;
+    margin: 4px 0;
     background: #fff;
     page-break-inside: avoid;
+    break-inside: avoid;
   }
-  .sheet-doc .diurno-highlight-box .section-bar {
-    margin: 0 0 2.5px;
-    background: #0f172a;
-    font-size: 10.5px;
-  }
-  .sheet-doc .diurno-highlight-box .grid-table {
-    margin-bottom: 2.5px;
-  }
+  .sheet-doc .diurno-highlight-box .section-bar { margin: 0 0 3px; font-size: 9.8px; }
+  .sheet-doc .post-boxes-row { gap: 4px; margin-bottom: 3.5px; page-break-inside: avoid; break-inside: avoid; }
+  .sheet-doc .post-box-table { margin-bottom: 0 !important; border: 0.75px solid #94a3b8 !important; }
+  .sheet-doc .diurno-highlight-box .grid-table { margin-bottom: 2.5px; }
   .sheet-doc .diurno-highlight-box .grid-table th {
     text-transform: uppercase;
-    background: #e2e8f0;
-    border: 1.2px solid #334155;
-    font-size: 9.2px;
-  }
-  .sheet-doc .diurno-highlight-box .grid-table td {
-    border: 1.2px solid #334155;
+    background: #f1f5f9;
+    font-size: 8.8px;
   }
   .sheet-doc .diurno-highlight-box .slot-cell {
-    height: 24px;
-    font-size: 13.5px;
-    font-weight: 800;
+    height: 23px;
+    font-size: 12.5px;
+    font-weight: 600;
+    color: #0f172a;
   }
   .sheet-doc .diurno-highlight-box .compact-table .slot-cell {
     height: 21px;
-    font-size: 12.5px;
+    font-size: 11.5px;
   }
-  .sheet-doc .sheet-header {
-    padding-top: 2px;
-    padding-bottom: 10px;
-    margin-bottom: 10px;
-    border-bottom: 2px solid #0f172a;
-  }
-  .sheet-doc .sheet-title h2 { font-size: 15.5px; line-height: 1.2; }
-  .sheet-doc .sheet-title p { font-size: 10.5px; margin-top: 4px; }
-  .sheet-doc .sheet-date-box { padding: 6px 10px; font-size: 10px; }
-  .sheet-doc .date-weekday { font-size: 9.5px; }
-  .sheet-doc .date-main { font-size: 12px; }
-  .sheet-doc .section-bar {
-    margin: 4px 0 2px;
-    padding: 2.5px 7px;
-    font-size: 10px;
-    letter-spacing: 0.2px;
-    page-break-after: avoid;
-  }
-  .sheet-doc .grid-table {
-    margin-bottom: 3px;
-    page-break-inside: avoid;
-  }
-  .sheet-doc .grid-table th,
-  .sheet-doc .grid-table td {
-    border: 1px solid #64748b;
-  }
-  .sheet-doc .grid-table th {
-    padding: 2px 3.5px;
-    font-size: 9.5px;
-    line-height: 1.12;
-  }
-  .sheet-doc .grid-table td {
-    padding: 2px 3.5px;
-    font-size: 10px;
-    line-height: 1.15;
-  }
-  .sheet-doc .compact-table th {
-    padding: 2px 3px;
-    font-size: 9px;
-  }
-  .sheet-doc .compact-table td {
-    padding: 2px 3px;
-    font-size: 9.5px;
-  }
-  .sheet-doc .slot-cell,
-  .sheet-doc .compact-table .slot-cell {
-    height: 21px;
-    font-size: 12px;
-    font-weight: 700;
-    color: #000;
-  }
+
   .sheet-doc .summary-split {
     display: grid !important;
     grid-template-columns: 1.25fr 1fr !important;
     gap: 6px;
     margin-bottom: 3px;
     page-break-inside: avoid;
-  }
-  .sheet-doc .summary-split td {
-    font-size: 11px;
-    font-weight: 700;
-    color: #000;
-    line-height: 1.15;
+    break-inside: avoid;
   }
   .sheet-doc .extras-grid {
     display: grid !important;
@@ -911,9 +1146,11 @@ body {
     gap: 6px;
     margin-bottom: 3px;
     page-break-inside: avoid;
+    break-inside: avoid;
   }
   .sheet-doc .dilig-slots-table { margin-bottom: 3px; }
-  .sheet-doc .dilig-box label { font-size: 9.5px; margin-bottom: 1px; }
+  .sheet-doc .dilig-box label,
+  .sheet-doc .escala-obs-label { font-size: 9.5px; margin-bottom: 1px; }
   .sheet-doc .mini-textarea {
     min-height: 22px;
     height: 22px;
@@ -923,140 +1160,254 @@ body {
     resize: none;
     overflow: hidden;
   }
-  .sheet-doc #obsInput.obs-textarea,
-  .sheet-doc .obs-textarea:not(.mini-textarea) {
-    min-height: 68px;
-    height: 68px;
+  .sheet-doc #obsInput.obs-textarea {
+    min-height: 58px;
+    height: 58px;
     padding: 4px 6px;
-    font-size: 9.5px;
+    font-size: 9.8px;
     line-height: 1.2;
     resize: none;
     overflow: hidden;
   }
   .sheet-doc .sign-line {
-    margin-top: 8px;
+    margin-top: 10px;
     font-size: 10.5px;
     text-align: right;
   }
 
+  /* --- 2. FOLHAS DE CHAMADA (1 folha A4 por chamada) --- */
   .chamada-sheet {
     page: chamada-page;
-    border: 1px solid #64748b;
-    margin: 9mm 8mm 9mm 17mm;
+    min-height: 165mm;
+    font-size: 10.5px;
   }
   .chamada-sheet + .chamada-sheet {
     page-break-before: always;
     break-before: page;
   }
+  .chamada-hdr {
+    border-bottom: 1.5px solid var(--slate-hdr);
+    padding: 4px 6px 8px;
+    margin-bottom: 8px;
+  }
+  .chamada-sheet .chamada-table-elements td {
+    font-size: 11px;
+    padding: 2.5px 4px;
+  }
+  .chamada-sheet .chamada-table-elements td strong,
+  .chamada-sheet .chamada-table-swaps td strong {
+    font-weight: 400 !important;
+  }
+  .chamada-sheet .sign-line {
+    margin-top: 22px;
+    text-align: center;
+  }
+
+  /* --- 3. RELATÓRIOS DOS GRADUADOS (T0, T1/T2, T3) --- */
   .rel-page {
     page: relatorio-page;
-    border: 1px solid #64748b;
-    margin: 11mm 10mm 9mm 18mm;
-    padding: 7px 10px 7px;
-    box-shadow: none;
-    font-size: 10.5px;
+    min-height: 165mm;
+    font-size: 11.2px;
     line-height: 1.15;
   }
   .rel-page .rel-hdr {
-    padding: 4px 8px 6px;
+    padding: 0 0 6px;
     margin-bottom: 5px;
+    border-bottom: 1.5px solid var(--slate-hdr);
+  }
+  .rel-page .rel-hdr.weekend,
+  .rel-page .rel-hdr.holiday {
+    padding: 4px 8px 6px;
   }
   .rel-page .rel-hdr-left h3 { font-size: 13.5px; line-height: 1.15; }
   .rel-page .rel-hdr-left p { margin: 2px 0 0; font-size: 10.5px; }
-  .rel-page .rel-hdr-right,
-  .rel-page .rel-stats-row { font-size: 10.5px; margin: 2px 0 3px; }
-  .rel-page .rel-visto { margin-bottom: 4px; }
+  .rel-page .rel-hdr-right { font-size: 10.2px; }
+  .rel-page .rel-visto { margin-bottom: 3px; }
   .rel-page .rel-shift-tag {
-    margin-top: 3px !important;
+    margin-top: 2.5px !important;
     padding: 1.5px 7px;
-    font-size: 10px !important;
+    font-size: 9.8px !important;
   }
-  .rel-page .section-bar {
+  .rel-page .rel-stats-row {
+    justify-content: flex-end;
+    gap: 16px;
+    font-size: 10.5px;
+    margin: 2px 0 3px;
+  }
+  .rel-page .rel-svc-num {
+    min-width: 21px;
+    height: 18px;
+    font-size: 9.8px;
+    padding: 0 3px;
+  }
+  .rel-page .rep-stat-box,
+  .rel-page .rep-stat-inp {
+    min-width: 26px;
+    height: 18px;
+    border: 0.75px solid #475569 !important;
+    background: #fff !important;
+    padding: 0 3px;
     font-size: 10px;
+  }
+  .rel-page .rep-stat-inp { width: 34px; }
+
+  .rel-page .section-bar {
+    font-size: 9.8px;
     padding: 2px 7px;
     margin: 5px 0 2px !important;
   }
-  .rel-page .grid-table { margin-bottom: 3px; }
+  .rel-page .grid-table { margin-bottom: 2.5px; }
   .rel-page .grid-table tr { height: auto !important; }
-  .rel-page .grid-table th,
-  .rel-page .grid-table td,
-  .rel-page .compact-table th,
-  .rel-page .compact-table td {
-    font-size: 10px;
+  .rel-page .grid-table th {
+    font-size: 9.5px;
     padding: 1.5px 3.5px;
+    line-height: 1.12;
+  }
+
+  /* Secções principais a 11.2px sem negrito (Elementos, Rotações, Grades, Pátio, Casas Externas, Trocas) */
+  .rel-page .rel-table-elements td,
+  .rel-page .rel-table-elements td strong,
+  .rel-page .rel-table-elements .rep-inp,
+  .rel-page .rel-table-rotacoes td,
+  .rel-page .rel-table-rotacoes .rep-inp,
+  .rel-page .rel-table-rotacoes .rep-rot-select,
+  .rel-page .rel-table-grades td,
+  .rel-page .rel-table-grades .rep-inp,
+  .rel-page .rel-table-patio td,
+  .rel-page .rel-table-patio .rep-inp,
+  .rel-page .rel-table-casas td,
+  .rel-page .rel-table-casas .rep-inp,
+  .rel-page .rel-table-swaps td,
+  .rel-page .rel-table-swaps td strong,
+  .rel-page .rel-table-swaps .rep-inp {
+    font-size: 11.2px !important;
+    font-weight: 400 !important;
+    padding: 1.5px 3px;
     line-height: 1.15;
   }
-  .rel-page .rep-inp,
-  .rel-page .rep-num-inp,
-  .rel-page .rep-stat-inp {
-    font-size: 10px;
-    padding: 0 2px;
-    line-height: 1.15;
+
+  .rel-page .rel-obs-ta { display: none !important; }
+  .rel-page .rel-obs-print-mirror {
+    display: block !important;
+    min-height: 22px;
+    border: 0.75px solid #cbd5e1;
+    border-radius: 2px;
+    padding: 2.5px 5px;
+    font-size: 11.2px;
+    font-weight: 400;
+    line-height: 1.2;
+    white-space: pre-wrap;
+    word-break: break-word;
+  }
+
+  /* Movimento da População: Conto Geral e Resumo Geral */
+  .rel-page .pop-top-row { font-size: 11px; margin: 2px 0 3px; }
+  .rel-page .pop-transporte-inp {
+    width: 60px;
+    height: 24px;
+    border: 1.2px solid #475569 !important;
+    background: #f1f5f9 !important;
+    font-size: 13.5px !important;
+    font-weight: 700 !important;
+    padding: 1px 4px;
   }
   .rel-page .mov-split { gap: 3px; margin-bottom: 3px; }
   .rel-page .mov-subhdr {
-    font-size: 10px;
+    font-size: 9.8px;
     padding: 1.5px 5px;
     margin-top: 4px !important;
   }
-  .rel-page .pop-top-row { font-size: 11.5px; margin: 2px 0 3px; }
-  .rel-page .pop-grid { gap: 6px; }
-  .rel-page .obs-textarea { font-size: 10px; min-height: 22px; padding: 2px 4px; }
-  .rel-page .rel-footer { margin-top: 6px; font-size: 10.5px; }
-  .rel-page .rel-place { margin: 0 0 5px; }
-  .rel-page .rel-sig-line { margin-top: 22px; }
-  .rel-page .rel-stats-row { justify-content: flex-end; gap: 16px; }
-  .rel-page .rep-stat-box,
-  .rel-page .rep-stat-inp {
-    min-width: 28px;
-    height: 19px;
-    border: 1.2px solid #1e293b !important;
-    background: #fff !important;
-    padding: 0 4px;
+  .rel-page .rel-table-mov td,
+  .rel-page .rel-table-mov .rep-inp,
+  .rel-page .rel-table-mudancas td,
+  .rel-page .rel-table-mudancas .rep-inp,
+  .rel-page .rel-table-alimentacao td,
+  .rel-page .rel-table-alimentacao .rep-inp {
+    font-size: 10.2px;
+    font-weight: 400;
+    padding: 1.5px 3px;
+    line-height: 1.13;
   }
-  .rel-page .rep-stat-inp { width: 38px; }
-  .rel-page .pop-transporte-inp,
+  .rel-page .pop-grid { gap: 8px; }
+  .rel-page .rel-table-conto tr:not(.tot-row) th:first-child,
+  .rel-page .rel-table-resumo tr:not(.tot-row) th:first-child {
+    font-size: 9.5px !important;
+    font-weight: 400 !important;
+    padding: 1.5px 4px;
+  }
+  .rel-page .rel-table-conto tr:not(.tot-row) td,
+  .rel-page .rel-table-resumo tr:not(.tot-row) td,
+  .rel-page .rel-table-conto tr:not(.tot-row) td strong,
+  .rel-page .rel-table-resumo tr:not(.tot-row) td strong,
+  .rel-page .rel-table-conto .rep-num-inp,
+  .rel-page .rel-table-resumo .rep-num-inp {
+    font-size: 11.2px !important;
+    font-weight: 400 !important;
+    padding: 1px 3px;
+  }
+  .rel-page .rel-table-conto tr.tot-row th,
+  .rel-page .rel-table-resumo tr.tot-row th {
+    background: #f1f5f9 !important;
+    font-size: 9.8px !important;
+    font-weight: 700 !important;
+    border-top: 1.2px solid #475569 !important;
+    border-bottom: 1.2px solid #475569 !important;
+  }
   .rel-page .pop-big-total,
   .rel-page .pop-big-total strong {
     font-size: 13.5px !important;
-    font-weight: 800 !important;
+    font-weight: 700 !important;
+    background: #f1f5f9 !important;
+    border: 1.2px solid #475569 !important;
   }
-  .rel-page .pop-transporte-inp {
-    width: 54px;
-    height: 23px;
-    margin-left: 5px;
-    border: 1.2px solid #1e293b !important;
-    border-radius: 3px;
-    background: #fff !important;
-    padding: 1px 4px;
+
+  .ocorrencias-ta { display: none !important; }
+  .ocorrencias-print-mirror {
+    display: block !important;
+    min-height: 36px;
+    border: 0.75px solid #cbd5e1;
+    border-radius: 2px;
+    padding: 3px 5px;
+    font-size: 11.2px;
+    font-weight: 400;
+    line-height: 1.2;
+    white-space: pre-wrap;
+    word-break: break-word;
   }
-  .rel-page .grid-table th.conto-sep-right,
-  .rel-page .grid-table td.conto-sep-right {
-    border-right: 2.5px solid #0f172a !important;
-  }
-  /* Condensação extra na Pág. 2 do T1/T2 (que inclui Alimentação) para caber em 1 face */
+
+  .rel-page .rel-footer { margin-top: 7px; font-size: 10.5px; page-break-inside: avoid; break-inside: avoid; }
+  .rel-page .rel-place { margin: 0 0 5px; }
+  .rel-page .rel-sig-line { margin-top: 22px; }
+  .rel-grad-print { display: inline !important; }
+
+  /* Compactação vertical controlada na Pág. 2 do T1/T2 (Alimentação + Mudanças de Cela + Ocorrências em 1 face A4) */
   .rel-wrapper[data-rel-shift="T1T2"] .rel-page-2 .grid-table th,
   .rel-wrapper[data-rel-shift="T1T2"] .rel-page-2 .grid-table td {
     padding: 1px 3px;
-    font-size: 9.5px;
-    line-height: 1.12;
+    line-height: 1.1;
   }
-  .rel-wrapper[data-rel-shift="T1T2"] .rel-page-2 .rep-inp,
-  .rel-wrapper[data-rel-shift="T1T2"] .rel-page-2 .rep-num-inp {
-    font-size: 9.5px;
-    line-height: 1.12;
+  .rel-wrapper[data-rel-shift="T1T2"] .rel-page-2 .rel-table-alimentacao th,
+  .rel-wrapper[data-rel-shift="T1T2"] .rel-page-2 .rel-table-alimentacao td,
+  .rel-wrapper[data-rel-shift="T1T2"] .rel-page-2 .rel-table-alimentacao .rep-inp {
+    font-size: 9.8px;
   }
   .rel-wrapper[data-rel-shift="T1T2"] .rel-page-2 .ocorrencias-print-mirror {
-    min-height: 36px;
-    font-size: 9.8px;
-    line-height: 1.22;
+    min-height: 30px;
+    font-size: 10.5px;
   }
+  .rel-wrapper[data-rel-shift="T1T2"] .rel-page-2 .rel-footer {
+    margin-top: 5px;
+  }
+  .rel-wrapper[data-rel-shift="T1T2"] .rel-page-2 .rel-sig-line {
+    margin-top: 18px;
+  }
+
   .rel-page + .rel-page {
     page-break-before: always;
     break-before: page;
   }
 
-  /* Visibility by print mode */
+  /* Modos de impressão */
   body[data-print-mode="escala"] #tabEscala { display: block !important; }
   body[data-print-mode="escala"] #tabChamada,
   body[data-print-mode="escala"] #tabRelatorios { display: none !important; }
@@ -1082,7 +1433,6 @@ body {
     break-before: page;
   }
 
-  /* Página em branco real entre folhas quando "Forçar 1 pág./folha (frente e verso)" está ativo */
   .simplex-blank-page {
     display: block !important;
     page: chamada-page;
@@ -1115,20 +1465,14 @@ body {
   body[data-print-mode="relatorio-p1"] #tabRelatorios { display: block !important; }
   body[data-print-mode="relatorio-p1"] .rel-screen-hidden,
   body[data-print-mode="relatorio-p1"] .rel-page-2 { display: none !important; }
-  body[data-print-mode="relatorio-p1"] .rel-page-1 {
-    page-break-after: auto !important;
-    break-after: auto !important;
-  }
+  body[data-print-mode="relatorio-p1"] .rel-page-1 { page-break-after: auto !important; break-after: auto !important; }
 
   body[data-print-mode="relatorio-p2"] #tabEscala,
   body[data-print-mode="relatorio-p2"] #tabChamada { display: none !important; }
   body[data-print-mode="relatorio-p2"] #tabRelatorios { display: block !important; }
   body[data-print-mode="relatorio-p2"] .rel-screen-hidden,
   body[data-print-mode="relatorio-p2"] .rel-page-1 { display: none !important; }
-  body[data-print-mode="relatorio-p2"] .rel-page-2 {
-    page-break-after: auto !important;
-    break-after: auto !important;
-  }
+  body[data-print-mode="relatorio-p2"] .rel-page-2 { page-break-after: auto !important; break-after: auto !important; }
 
   body[data-print-mode="relatorios-all"] #tabEscala,
   body[data-print-mode="relatorios-all"] #tabChamada { display: none !important; }
@@ -1139,35 +1483,19 @@ body {
     break-before: page;
   }
 
-  .section-bar, .grid-table th, .sheet-date-box, .date-tag, .chamada-hdr, .rel-hdr, .rel-shift-tag, .diff-ok, .diff-err, .tot-row th, .tot-row td {
+  .section-bar, .grid-table th, .sheet-date-box, .date-tag, .chamada-hdr, .rel-hdr,
+  .rel-shift-tag, .diff-ok, .diff-err, .tot-row th, .tot-row td,
+  .pop-transporte-inp, .pop-big-total, .rendicao-hatch, .mov-subhdr {
     -webkit-print-color-adjust: exact;
     print-color-adjust: exact;
   }
-  .grid-table th, .grid-table td { padding: 2px 3px; font-size: 9px; }
-  .slot-cell { height: 20px; }
   .slot-cell.empty,
   .sheet-doc .slot-cell.empty,
   .sheet-doc .compact-table .slot-cell.empty {
     color: transparent !important;
   }
-  .obs-textarea { border: 1px solid #64748b; min-height: 28px; font-size: 9px; }
-  .ocorrencias-ta { display: none !important; }
-  .ocorrencias-print-mirror {
-    display: block !important;
-    min-height: 42px;
-    border: 1px solid #64748b;
-    border-radius: 4px;
-    padding: 3px 5px;
-    font-size: 10px;
-    line-height: 1.25;
-    white-space: pre-wrap;
-    word-break: break-word;
-  }
-  .rel-page-2 .rel-footer {
-    page-break-inside: avoid;
-    break-inside: avoid;
-  }
-  .stat-input, .rep-num-inp { border: none; background: transparent; }
+  .obs-textarea { border: 0.75px solid #cbd5e1; min-height: 28px; font-size: 9.8px; }
+  .stat-input, .rep-num-inp:not(.pop-transporte-inp) { border: none; background: transparent; }
   .rep-rot-select {
     appearance: none;
     -webkit-appearance: none;
@@ -1180,9 +1508,11 @@ body {
   .chamada-pick-cell { cursor: default; background: transparent !important; }
   .chamada-replaced-row { background: transparent !important; }
   input::placeholder, textarea::placeholder { color: transparent !important; }
+  .login-overlay, .officialize-banner, .slot-tooltip { display: none !important; }
+  .sheet-doc.draft-sheet { border-top: none !important; }
 }
 
-/* ==================== LOGIN E NÍVEIS DE ACESSO (v1.2.5) ==================== */
+/* ==================== LOGIN E NÍVEIS DE ACESSO ==================== */
 .login-overlay {
   position: fixed;
   inset: 0;
@@ -1202,12 +1532,7 @@ body {
   padding: 24px;
   box-shadow: 0 20px 50px rgba(0, 0, 0, 0.35);
 }
-.login-brand {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  margin-bottom: 12px;
-}
+.login-brand { display: flex; align-items: center; gap: 12px; margin-bottom: 12px; }
 .login-brand img {
   width: 48px;
   height: 48px;
@@ -1227,13 +1552,7 @@ body {
   border-radius: 6px;
 }
 .login-field { margin-bottom: 12px; }
-.login-field label {
-  display: block;
-  font-size: 12px;
-  font-weight: 700;
-  color: #1e293b;
-  margin-bottom: 4px;
-}
+.login-field label { display: block; font-size: 12px; font-weight: 700; color: #1e293b; margin-bottom: 4px; }
 .login-field input {
   width: 100%;
   padding: 9px 11px;
@@ -1242,10 +1561,7 @@ body {
   font-size: 14px;
   outline: none;
 }
-.login-field input:focus {
-  border-color: #2563eb;
-  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.15);
-}
+.login-field input:focus { border-color: #2563eb; box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.15); }
 .login-error {
   margin-bottom: 10px;
   padding: 8px 10px;
@@ -1256,12 +1572,7 @@ body {
   font-size: 12px;
   font-weight: 600;
 }
-.login-submit {
-  width: 100%;
-  padding: 10px;
-  font-size: 14px;
-  justify-content: center;
-}
+.login-submit { width: 100%; padding: 10px; font-size: 14px; justify-content: center; }
 .login-footer {
   margin-top: 14px;
   padding-top: 10px;
@@ -1306,41 +1617,18 @@ body {
 }
 .btn-logout:hover { background: rgba(239, 68, 68, 0.45); }
 
-/* Quando o painel lateral "Elementos de Serviço Hoje" está oculto (Nível 3) */
-.layout-grid.no-sidebar {
-  grid-template-columns: 1fr !important;
-}
-
-/* Modo Só Leitura (Escala Diária para Nível 2 e 3; tudo para Nível 3) */
-body.readonly-escala #tabEscala .slot-cell {
-  cursor: default !important;
-}
-body.readonly-escala #tabEscala .slot-cell:hover {
-  background: #fff;
-  outline: none;
-}
-body.readonly-escala #tabEscala textarea {
-  background: #f8fafc;
-  color: #334155;
-}
-body.readonly-all .chamada-pick-cell {
-  cursor: default !important;
-  pointer-events: none;
-}
+.layout-grid.no-sidebar { grid-template-columns: 1fr !important; }
+body.readonly-escala #tabEscala .slot-cell { cursor: default !important; }
+body.readonly-escala #tabEscala .slot-cell:hover { background: #fff; outline: none; }
+body.readonly-escala #tabEscala textarea { background: #f8fafc; color: #334155; }
+body.readonly-all .chamada-pick-cell { cursor: default !important; pointer-events: none; }
 body.readonly-all input.rep-inp,
 body.readonly-all input.rep-num-inp,
 body.readonly-all input.rep-stat-inp,
 body.readonly-all input.stat-input,
-body.readonly-all textarea.obs-textarea {
-  background: #f8fafc;
-  color: #334155;
-}
+body.readonly-all textarea.obs-textarea { background: #f8fafc; color: #334155; }
 
-@media print {
-  .login-overlay { display: none !important; }
-}
-
-/* ==================== FAIXA E BOTÃO DE OFICIALIZAÇÃO (v1.2.23) ==================== */
+/* ==================== FAIXA E BOTÃO DE OFICIALIZAÇÃO ==================== */
 .officialize-banner {
   display: flex;
   align-items: center;
@@ -1354,19 +1642,8 @@ body.readonly-all textarea.obs-textarea {
   font-weight: 600;
   border: 1px solid transparent;
 }
-
-.officialize-banner.is-draft {
-  background: var(--warn-bg);
-  border-color: var(--warn-border);
-  color: #92400e;
-}
-
-.officialize-banner.is-dirty {
-  background: #eff6ff;
-  border-color: #3b82f6;
-  color: #1e40af;
-}
-
+.officialize-banner.is-draft { background: var(--warn-bg); border-color: var(--warn-border); color: #92400e; }
+.officialize-banner.is-dirty { background: #eff6ff; border-color: #3b82f6; color: #1e40af; }
 .officialize-banner.is-official {
   background: #ecfdf5;
   border-color: #10b981;
@@ -1374,7 +1651,6 @@ body.readonly-all textarea.obs-textarea {
   padding: 6px 12px;
   font-size: 12px;
 }
-
 .officialize-banner .btn-officialize-now {
   background: #d97706;
   color: #fff;
@@ -1385,22 +1661,14 @@ body.readonly-all textarea.obs-textarea {
   cursor: pointer;
   white-space: nowrap;
 }
+.officialize-banner.is-dirty .btn-officialize-now { background: #2563eb; }
+.officialize-banner .btn-officialize-now:hover { filter: brightness(0.95); }
 
-.officialize-banner.is-dirty .btn-officialize-now {
-  background: #2563eb;
-}
-
-.officialize-banner .btn-officialize-now:hover {
-  filter: brightness(0.95);
-}
-
-/* Destaque no botão Guardar Drive da barra superior */
 @keyframes pulseSaveDrive {
   0%   { box-shadow: 0 0 0 0 rgba(245, 158, 11, 0.7); }
   70%  { box-shadow: 0 0 0 8px rgba(245, 158, 11, 0); }
   100% { box-shadow: 0 0 0 0 rgba(245, 158, 11, 0); }
 }
-
 #btnSaveDrive.btn-save-attention,
 .btn-save-report.btn-save-attention {
   background: #d97706 !important;
@@ -1408,22 +1676,9 @@ body.readonly-all textarea.obs-textarea {
   color: #ffffff !important;
   animation: pulseSaveDrive 1.8s infinite;
 }
+.sheet-doc.draft-sheet { border-top: 4px dashed var(--warn-border); }
 
-/* Moldura discreta na folha enquanto for rascunho */
-.sheet-doc.draft-sheet {
-  border-top: 4px dashed var(--warn-border);
-}
-
-@media print {
-  .officialize-banner {
-    display: none !important;
-  }
-  .sheet-doc.draft-sheet {
-    border-top: none !important;
-  }
-}
-
-/* ==================== TOOLTIP DOS POSTOS (ESCALA DIÁRIA) ==================== */
+/* ==================== TOOLTIP DOS POSTOS ==================== */
 .slot-tooltip {
   position: fixed;
   z-index: 9999;
@@ -1441,30 +1696,14 @@ body.readonly-all textarea.obs-textarea {
   transform: translateY(3px);
   transition: opacity 0.08s ease, transform 0.08s ease;
 }
-
-.slot-tooltip.visible {
-  opacity: 1;
-  transform: translateY(0);
-}
-
-.slot-tooltip-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-}
-
+.slot-tooltip.visible { opacity: 1; transform: translateY(0); }
+.slot-tooltip-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
 .slot-tooltip-row + .slot-tooltip-row {
   margin-top: 4px;
   padding-top: 4px;
   border-top: 1px solid rgba(148, 163, 184, 0.2);
 }
-
-.slot-tooltip-name {
-  font-weight: 700;
-  color: #ffffff;
-}
-
+.slot-tooltip-name { font-weight: 700; color: #ffffff; }
 .slot-tooltip-shift {
   font-size: 11px;
   font-weight: 700;
@@ -1472,10 +1711,4 @@ body.readonly-all textarea.obs-textarea {
   border-radius: 999px;
   background: #1e40af;
   color: #dbeafe;
-}
-
-@media print {
-  .slot-tooltip {
-    display: none !important;
-  }
 }

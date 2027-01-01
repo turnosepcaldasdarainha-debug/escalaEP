@@ -1,4 +1,4 @@
-/* Escala EP v1.2.56 — Interface, Login (Turnos EP), 4 Níveis de Acesso, Sincronização Drive, Diligências, Chamadas, Relatórios e PDF */
+/* Escala EP v1.2.68 — Interface, Login (Turnos EP), 4 Níveis de Acesso, Sincronização Drive, Diligências, Chamadas, Relatórios e Modelos de Impressão Modernos */
 (function () {
   'use strict';
 
@@ -1153,7 +1153,8 @@ async function saveToDrive(options) {
   function renderSlot(scale, path, shiftKey, postGroup, labelTitle, restrictedPaths) {
     const val = String(getNested(scale, path) || '').trim();
     const isWarn = restrictedPaths && restrictedPaths.has(path);
-    const cls = ['slot-cell', val ? '' : 'empty', isWarn ? 'restricted-warn' : ''].filter(Boolean).join(' ');
+    const isZp12Hatch = path === 'diurno.rendicoes.zp_12' && !val;
+    const cls = ['slot-cell', val ? '' : 'empty', isWarn ? 'restricted-warn' : '', isZp12Hatch ? 'rendicao-hatch' : ''].filter(Boolean).join(' ');
     return `<td class="${cls}" data-path="${esc(path)}" data-shift="${esc(shiftKey)}" data-post="${esc(postGroup || '')}" data-title="${esc(labelTitle || '')}">${val ? esc(val) : '—'}</td>`;
   }
 
@@ -1303,7 +1304,7 @@ async function saveToDrive(options) {
       </div>
 
       <div class="section-bar">Chefia e Graduados de Serviço</div>
-      <table class="grid-table">
+      <table class="grid-table table-chefia">
         <tr>
           <th>Adjunto</th>
           <th>Graduado T0 (00-08)</th>
@@ -1322,7 +1323,7 @@ async function saveToDrive(options) {
 
       <div class="section-bar">Elementos de Serviço (Resumo por Turnos e Horário Rígido)</div>
       <div class="summary-split">
-        <table class="grid-table compact-table">
+        <table class="grid-table compact-table table-summary">
           <tr>
             <th style="width:18%;">Turno</th>
             <th colspan="4">Escala</th>
@@ -1355,7 +1356,7 @@ async function saveToDrive(options) {
           </tr>
         </table>
 
-        <table class="grid-table compact-table">
+        <table class="grid-table compact-table table-summary-hr">
           <tr>
             <th style="width:36%;">Horário Rígido</th>
             <th>Elementos</th>
@@ -1383,7 +1384,7 @@ async function saveToDrive(options) {
       </div>
 
       <div class="section-bar">Elementos de Serviço ao T0 (00:00 - 08:00)</div>
-      <table class="grid-table">
+      <table class="grid-table table-t0">
         <tr>
           <th colspan="2">Zona Prisional — 1.º Piso</th>
           <th colspan="2">Zona Prisional — 2.º Piso</th>
@@ -1530,7 +1531,7 @@ async function saveToDrive(options) {
       </div>
 
       <div class="extras-grid">
-        <table class="grid-table compact-table">
+        <table class="grid-table compact-table table-rendicoes">
           <tr>
             <th style="width:36%;">Rendições</th>
             <th style="width:32%;">12h00</th>
@@ -1581,7 +1582,7 @@ async function saveToDrive(options) {
       </div>
 
       <div class="section-bar">Elementos de Serviço ao T3 (16:00 - 00:00)</div>
-      <table class="grid-table">
+      <table class="grid-table table-t3">
         <tr>
           <th colspan="2">Zona Prisional — 1.º Piso</th>
           <th colspan="2">Zona Prisional — 2.º Piso</th>
@@ -1605,7 +1606,7 @@ async function saveToDrive(options) {
       </table>
 
       <div class="section-bar">Trocas de Serviço / Folgas / Faltas / Férias (Automático da Turnos EP)</div>
-      <table class="grid-table">
+      <table class="grid-table table-swaps">
         <tr>
           <th style="width:14%;">Trocas T0</th>
           <td style="text-align:left;width:19%;">${esc(analysis.swaps.t0.join(' | ') || '—')}</td>
@@ -1627,7 +1628,7 @@ async function saveToDrive(options) {
       </table>
 
       <div style="margin-top:8px;">
-        <label style="font-weight:700;font-size:12px;display:block;margin-bottom:3px;" for="obsInput">Observações:</label>
+        <label class="escala-obs-label" for="obsInput">Observações:</label>
         <textarea id="obsInput" class="obs-textarea" ${disAttr}>${esc(scale.observacoes || '')}</textarea>
       </div>
       <div class="sign-line">O Chefe: ______________________________________________</div>
@@ -2280,7 +2281,7 @@ async function saveToDrive(options) {
           <span>Elementos de Serviço (Escalados: <strong id="chamadaCount-${esc(key)}">${totalCount}</strong>)</span>
           <button type="button" class="btn-tiny no-print" data-add-chamada="${esc(key)}">+ Linha</button>
         </div>
-        <table class="grid-table">
+        <table class="grid-table chamada-table-elements">
           <tr>
             <th style="width:14%;">Nr. Esc.</th>
             <th style="width:62%;">Nome</th>
@@ -2295,7 +2296,7 @@ async function saveToDrive(options) {
         </div>
 
         <div class="chamada-footer-grid">
-          <table class="grid-table compact-table">
+          <table class="grid-table compact-table chamada-table-totals">
             <tr><th colspan="2">Totais</th></tr>
             <tr>
               <th style="text-align:left;">Escalados</th>
@@ -2315,7 +2316,7 @@ async function saveToDrive(options) {
             </tr>
           </table>
 
-          <table class="grid-table compact-table">
+          <table class="grid-table compact-table chamada-table-swaps">
             <tr><th colspan="5">Trocas de Serviço</th></tr>
             <tr>
               <th>Escalado</th>
@@ -2521,7 +2522,11 @@ async function saveToDrive(options) {
           btn.classList.toggle('hidden', !isOv);
         });
 
-        markReportDirty(sk);
+        scale.manualEdited = true;
+        scale.dirty = true;
+        scale.updatedAt = Date.now();
+        saveLocal(LOCAL_ESCALA_KEY, escalaData);
+        updateOfficializeUI(scale);
       });
     });
 
@@ -2735,7 +2740,7 @@ async function saveToDrive(options) {
     const diurnoServiceNumsHtml = diurnoServiceElems
       .map((i) => String(i.label || '').trim())
       .filter(Boolean)
-      .map((lbl) => `<span style="display:inline-flex;align-items:center;justify-content:center;min-width:24px;height:22px;padding:0 5px;border:1px solid #1e293b;background:#fff;font-weight:700;font-size:11px;line-height:1;box-sizing:border-box;">${esc(lbl)}</span>`)
+      .map((lbl) => `<span class="rel-svc-num">${esc(lbl)}</span>`)
       .join('');
     const servicoCount = shiftKey === 'T1T2' ? diurnoServiceElems.length : listCount;
 
@@ -2791,9 +2796,9 @@ async function saveToDrive(options) {
     extraSwaps.forEach((sw, idx) => {
       swapRowsHtml += `<tr style="height:24px;">
         <td><input class="rep-inp" list="${swapNameListId}" data-rep-swap-extra="${shiftKey}" data-idx="${idx}" data-field="ownerName" placeholder="Nome escalado..." value="${esc(sw.ownerName)}" /></td>
-        <td><input class="rep-inp center bold-inp" list="dlRelNums" data-rep-swap-extra="${shiftKey}" data-idx="${idx}" data-field="ownerLabel" placeholder="Nº" value="${esc(sw.ownerLabel)}" /></td>
+        <td><input class="rep-inp center" list="dlRelNums" data-rep-swap-extra="${shiftKey}" data-idx="${idx}" data-field="ownerLabel" placeholder="Nº" value="${esc(sw.ownerLabel)}" /></td>
         <td><input class="rep-inp" list="${swapNameListId}" data-rep-swap-extra="${shiftKey}" data-idx="${idx}" data-field="doerName" placeholder="Nome efetua..." value="${esc(sw.doerName)}" /></td>
-        <td><input class="rep-inp center bold-inp" list="dlRelNums" data-rep-swap-extra="${shiftKey}" data-idx="${idx}" data-field="doerLabel" placeholder="Nº" value="${esc(sw.doerLabel)}" /></td>
+        <td><input class="rep-inp center" list="dlRelNums" data-rep-swap-extra="${shiftKey}" data-idx="${idx}" data-field="doerLabel" placeholder="Nº" value="${esc(sw.doerLabel)}" /></td>
         <td>
           <div style="display:flex;align-items:center;gap:4px;">
             <input class="rep-inp center" data-rep-swap-extra="${shiftKey}" data-idx="${idx}" data-field="shiftCode" placeholder="ex: T1" value="${esc(sw.shiftCode)}" />
@@ -2812,7 +2817,7 @@ async function saveToDrive(options) {
       const ce = rep.casasExternas;
       specificHtml = `
         <div class="section-bar">Verificação / Batimento de Grades das Celas</div>
-        <table class="grid-table compact-table">
+        <table class="grid-table compact-table rel-table-grades">
           <tr>
             <th style="width:28%;">Elemento de Vigilância</th>
             <th style="width:9%;">N.º</th>
@@ -2831,7 +2836,7 @@ async function saveToDrive(options) {
         </table>
 
         <div class="section-bar">Verificação Prévia do Pátio de Recreio da Zona Prisional</div>
-        <table class="grid-table compact-table">
+        <table class="grid-table compact-table rel-table-patio">
           <tr>
             <th style="width:26%;">Elemento de Vigilância</th>
             <th style="width:9%;">N.º</th>
@@ -2852,7 +2857,7 @@ async function saveToDrive(options) {
         </table>
 
         <div class="section-bar">Verificação / Conto de Reclusos nas Casas Externas</div>
-        <table class="grid-table compact-table">
+        <table class="grid-table compact-table rel-table-casas">
           <tr>
             <th style="width:24%;">Casas</th>
             <th style="width:14%;">12h30</th>
@@ -2891,7 +2896,7 @@ async function saveToDrive(options) {
 
       specificHtml = `
         <div class="section-bar">Verificação / Conto Noturno dos Reclusos Alojados nas Casas Externas</div>
-        <table class="grid-table compact-table">
+        <table class="grid-table compact-table rel-table-casas">
           <tr>
             <th style="width:16%;">Casas</th>
             <th>Cont.</th><th>Hora</th><th style="width:11%;" class="conto-sep-right">Rubrica</th>
@@ -2903,7 +2908,7 @@ async function saveToDrive(options) {
         </table>
 
         <div class="section-bar">Rotações dos Postos de Serviço</div>
-        <table class="grid-table compact-table">
+        <table class="grid-table compact-table rel-table-rotacoes">
           <tr>
             <th>Hora</th><th>Posto</th><th>Nº</th>
             <th>Hora</th><th>Posto</th><th>Nº</th>
@@ -2930,7 +2935,7 @@ async function saveToDrive(options) {
                     <td style="width:7%;"><input class="rep-inp center" data-rep="${shiftKey}" data-path="rotacoes.${idx}.${ck}.hora" value="${esc(row[ck].hora)}" /></td>
                     <td style="width:11%;"><input class="rep-inp center" data-rep="${shiftKey}" data-path="rotacoes.${idx}.posto" value="${esc(row.posto)}" /></td>
                     <td style="width:7%;">
-                      <select class="rep-inp rep-rot-select center bold-inp" data-rep="${shiftKey}" data-path="rotacoes.${idx}.${ck}.elem" ${disGradAttr}>
+                      <select class="rep-inp rep-rot-select center" data-rep="${shiftKey}" data-path="rotacoes.${idx}.${ck}.elem" ${disGradAttr}>
                         <option value="" ${!curVal ? 'selected' : ''}></option>
                         ${opts.map((lbl) => `<option value="${esc(lbl)}" ${lbl === curVal ? 'selected' : ''}>${esc(lbl)}</option>`).join('')}
                       </select>
@@ -2943,7 +2948,7 @@ async function saveToDrive(options) {
 
     const alimentacaoHtml = shiftKey === 'T1T2' ? `
       <div class="section-bar">Alimentação</div>
-      <table class="grid-table compact-table">
+      <table class="grid-table compact-table rel-table-alimentacao">
         <tr><th style="width:16%;">Refeição</th><th style="width:12%;">Tipo</th><th>Menu</th></tr>
         <tr>
           <th colspan="2">Pequeno-Almoço</th>
@@ -3040,7 +3045,7 @@ async function saveToDrive(options) {
               if (item.rowType === 'rep-extra') {
                 const nameListId = shiftKey === 'T1T2' ? 'dlRelNamesShort' : 'dlRelNamesFull';
                 return `
-                  <td><input class="rep-inp center bold-inp" list="dlRelNums" data-rep-el-extra="${shiftKey}" data-idx="${item.repExtraIdx}" data-field="label" placeholder="Nº" value="${esc(item.label)}" /></td>
+                  <td><input class="rep-inp center" list="dlRelNums" data-rep-el-extra="${shiftKey}" data-idx="${item.repExtraIdx}" data-field="label" placeholder="Nº" value="${esc(item.label)}" /></td>
                   <td><input class="rep-inp" list="${nameListId}" data-rep-el-extra="${shiftKey}" data-idx="${item.repExtraIdx}" data-field="name" placeholder="Nome..." value="${esc(item.name)}" /></td>
                   <td><input class="rep-inp center" data-rep-el-extra="${shiftKey}" data-idx="${item.repExtraIdx}" data-field="turnos" placeholder="${shiftKey === 'T1T2' ? 'T1/T2' : shiftKey}" value="${esc(item.turnosText)}" /></td>
                   ${rubricaCell}`;
@@ -3065,7 +3070,7 @@ async function saveToDrive(options) {
                 </tr>`;
               }
               return `
-                <table class="grid-table compact-table" style="font-size:10.5px;">
+                <table class="grid-table compact-table rel-table-elements rel-table-elements-dual">
                   <tr>
                     <th style="width:6%;">Nº</th>
                     <th style="width:21%;">Nome</th>
@@ -3081,7 +3086,7 @@ async function saveToDrive(options) {
             }
 
             return `
-              <table class="grid-table compact-table">
+              <table class="grid-table compact-table rel-table-elements">
                 <tr>
                   <th style="width:10%;">Nº Esc.</th>
                   <th style="width:42%;">Nome</th>
@@ -3103,7 +3108,7 @@ async function saveToDrive(options) {
               <button type="button" class="btn-tiny" data-add-rel-swap="${shiftKey}">+ Linha</button>
             </span>
           </div>
-          <table class="grid-table compact-table">
+          <table class="grid-table compact-table rel-table-swaps">
             <tr>
               <th colspan="2">Escalado para prestar serviço</th>
               <th colspan="2">Efectua o serviço</th>
@@ -3116,9 +3121,10 @@ async function saveToDrive(options) {
             ${swapRowsHtml}
           </table>
 
-          <div style="margin-top:6px;">
-            <label style="font-weight:700;font-size:11px;display:block;margin-bottom:2px;">Obs.:</label>
-            <textarea class="obs-textarea mini-textarea" data-rep="${shiftKey}" data-path="obs">${esc(rep.obs || '')}</textarea>
+          <div class="rel-obs-wrap">
+            <label class="rel-obs-label">Obs.:</label>
+            <textarea class="obs-textarea mini-textarea rel-obs-ta" data-rep="${shiftKey}" data-path="obs">${esc(rep.obs || '')}</textarea>
+            <div class="rel-obs-print-mirror" data-rep-obs-mirror="${shiftKey}">${esc(rep.obs || '')}</div>
           </div>
 
           <div class="rel-footer">
@@ -3146,7 +3152,7 @@ async function saveToDrive(options) {
 
           <div class="section-bar">Movimento da População Prisional</div>
           <div class="pop-top-row">
-            <label><strong>Transporte do dia anterior:</strong>
+            <label class="pop-transporte-label"><span>Transporte do dia anterior:</span>
               <input type="number" min="0" class="rep-num-inp pop-transporte-inp" data-rep="${shiftKey}" data-path="pop.transporte" data-pop-calc="${shiftKey}" value="${esc(pop.transporte)}" />
             </label>
           </div>
@@ -3157,7 +3163,7 @@ async function saveToDrive(options) {
                 <span>Reclusos — Entrados (Total +: <strong id="totPlus-${shiftKey}">${pt.totalPlus}</strong>)</span>
                 <button type="button" class="btn-tiny no-print" data-add-mov="${shiftKey}.entrados">+ Linha</button>
               </div>
-              <table class="grid-table compact-table">
+              <table class="grid-table compact-table rel-table-mov">
                 <tr><th>Nome</th><th style="width:36%;">Origem</th><th style="width:10%;">Cela</th></tr>
                 ${pop.entrados.map((r, i) => `
                   <tr>
@@ -3173,7 +3179,7 @@ async function saveToDrive(options) {
                 <span>Reclusos — Saídos / Transferidos (Total -: <strong id="totMinus-${shiftKey}">${pt.totalMinus}</strong>)</span>
                 <button type="button" class="btn-tiny no-print" data-add-mov="${shiftKey}.saidos">+ Linha</button>
               </div>
-              <table class="grid-table compact-table">
+              <table class="grid-table compact-table rel-table-mov">
                 <tr><th>Nome</th><th style="width:36%;">Destino</th><th style="width:10%;">Cela</th></tr>
                 ${pop.saidos.map((r, i) => `
                   <tr>
@@ -3186,7 +3192,7 @@ async function saveToDrive(options) {
           </div>
 
           <div class="pop-grid">
-            <table class="grid-table compact-table">
+            <table class="grid-table compact-table rel-table-conto">
               <tr><th colspan="2">Conto Geral</th></tr>
               <tr><th style="text-align:left;">Zona Prisional — 1.º Piso</th><td style="width:28%;"><input type="number" min="0" class="rep-num-inp" data-rep="${shiftKey}" data-path="pop.piso1" data-pop-calc="${shiftKey}" value="${esc(pop.piso1)}" /></td></tr>
               <tr><th style="text-align:left;">Zona Prisional — 2.º Piso</th><td><input type="number" min="0" class="rep-num-inp" data-rep="${shiftKey}" data-path="pop.piso2" data-pop-calc="${shiftKey}" value="${esc(pop.piso2)}" /></td></tr>
@@ -3198,7 +3204,7 @@ async function saveToDrive(options) {
               <tr class="tot-row"><th style="text-align:left;">Total Existente</th><td id="totExist-${shiftKey}" class="pop-big-total"><strong>${pt.existente}</strong></td></tr>
             </table>
 
-            <table class="grid-table compact-table">
+            <table class="grid-table compact-table rel-table-resumo">
               <tr><th colspan="2">Resumo Geral</th></tr>
               <tr><th style="text-align:left;">Total após Movimentos (Transp. + E - S)</th><td style="width:28%;" id="totApos-${shiftKey}"><strong>${pt.aposMov}</strong></td></tr>
               <tr><th style="text-align:left;">Diferença (Existente − Movimentos)</th><td id="totDiff-${shiftKey}" class="${pt.diff === 0 ? 'diff-ok' : 'diff-err'}"><strong>${pt.diff}</strong></td></tr>
@@ -3217,7 +3223,7 @@ async function saveToDrive(options) {
             <span><strong>Mudanças de Cela</strong></span>
             <button type="button" class="btn-tiny no-print" data-add-cela="${shiftKey}">+ Linha</button>
           </div>
-          <table class="grid-table compact-table">
+          <table class="grid-table compact-table rel-table-mudancas">
             <tr>
               <th style="width:40%;">Nome do Recluso</th>
               <th style="width:12%;">Da Cela</th>
@@ -3469,6 +3475,10 @@ async function saveToDrive(options) {
         const mirror = container.querySelector(`[data-rep-mirror="${sk}"]`);
         if (mirror) mirror.textContent = inp.value;
         autoResizeOcorrencias(inp);
+      }
+      if (path === 'obs') {
+        const obsMirror = container.querySelector(`[data-rep-obs-mirror="${sk}"]`);
+        if (obsMirror) obsMirror.textContent = inp.value;
       }
       if (inp.dataset.popCalc) {
         refreshPopTotalsUI(inp.dataset.popCalc, scale);
@@ -4280,7 +4290,7 @@ async function saveToDrive(options) {
         refreshing = true;
         window.location.reload();
       });
-      navigator.serviceWorker.register('./sw.js?v=1.2.56').then((reg) => {
+      navigator.serviceWorker.register('./sw.js?v=1.2.68').then((reg) => {
         reg.update().catch(() => {});
         if (reg.waiting) {
           reg.waiting.postMessage({ type: 'SKIP_WAITING' });

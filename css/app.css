@@ -300,6 +300,9 @@ body {
 }
 
 /* ==================== ESCALA DIÁRIA (ECRÃ) ==================== */
+.sheet-doc {
+  padding-top: 28px;
+}
 .sheet-header {
   display: flex;
   justify-content: space-between;
@@ -1084,6 +1087,7 @@ body {
   .sheet-doc {
     page: escala-page;
     min-height: 165mm;
+    padding-top: 18mm;
     font-size: 9.5px;
     line-height: 1.15;
   }

@@ -1,4 +1,4 @@
-/* Escala EP v1.2.69 — Interface, Login (Turnos EP), 4 Níveis de Acesso, Sincronização Drive, Diligências, Chamadas, Relatórios e Modelos de Impressão Modernos */
+/* Escala EP v1.2.70 — Interface, Login (Turnos EP), 4 Níveis de Acesso, Sincronização Drive, Diligências, Chamadas, Relatórios e Modelos de Impressão Modernos */
 (function () {
   'use strict';
 
@@ -744,7 +744,10 @@ async function syncFromDrive(silentArg) {
     saveLocal(LOCAL_ESCALA_KEY, escalaData);
 
     updateSyncStatus(`Supabase OK (${turnosState.elements.length} elementos) às ${new Date().toLocaleTimeString('pt-PT')}`);
-    if (!silent) showToast(`Dados carregados do Supabase: ${turnosState.elements.length} elementos!`);
+    if (!silent) {
+      const toastEl = document.getElementById('toast');
+      if (toastEl) { clearTimeout(toastEl._t); toastEl.classList.add('hidden'); }
+    }
     renderAll();
   } catch (err) {
     console.error(err);
@@ -4304,7 +4307,7 @@ async function saveToDrive(options) {
         refreshing = true;
         window.location.reload();
       });
-      navigator.serviceWorker.register('./sw.js?v=1.2.69').then((reg) => {
+      navigator.serviceWorker.register('./sw.js?v=1.2.70').then((reg) => {
         reg.update().catch(() => {});
         if (reg.waiting) {
           reg.waiting.postMessage({ type: 'SKIP_WAITING' });
@@ -4324,7 +4327,7 @@ async function saveToDrive(options) {
 
     window.addEventListener('afterprint', clearSimplexBlankPages);
     renderAll();
-    syncFromDrive();
+    syncFromDrive(true);
     setupSupabaseRealtime();
   }
 

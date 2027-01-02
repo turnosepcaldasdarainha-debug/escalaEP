@@ -1,4 +1,4 @@
-/* Escala EP v1.2.70 — Modelo Híbrido (Base Limpa + Cabeçalhos #334155), Relatórios e Impressão A4 com Marca de Furação (148.5mm) */
+/* Escala EP v1.2.71 — Modelo Híbrido (Base Limpa + Cabeçalhos #334155), Relatórios e Impressão A4 com Marca de Furação (148.5mm) */
 :root {
   --bg: #f1f5f9;
   --card: #ffffff;
@@ -392,6 +392,20 @@ body {
   font-weight: 400;
   color: #1e293b;
 }
+/* Nomes dos Graduados de Serviço com negrito suave */
+.sheet-doc .table-chefia .slot-cell[data-path^="chefia.grad"]:not(.empty) {
+  font-family: 'Segoe UI', -apple-system, BlinkMacSystemFont, 'Calibri', sans-serif;
+  font-weight: 600;
+  color: #1e293b;
+}
+/* Separador muito fino entre os números da escala nos postos de serviço */
+.sheet-doc .table-t0 .slot-cell + .slot-cell,
+.sheet-doc .table-t3 .slot-cell + .slot-cell,
+.sheet-doc .diurno-highlight-box .post-box-table .slot-cell + .slot-cell,
+.sheet-doc .diurno-highlight-box .table-rendicoes .slot-cell + .slot-cell,
+.sheet-doc .diurno-highlight-box .dilig-slots-table .slot-cell + .slot-cell {
+  border-left: 0.5px solid #cbd5e1;
+}
 .sheet-doc .table-summary td,
 .sheet-doc .table-summary-hr td {
   font-size: 13px;
@@ -429,8 +443,11 @@ body {
 .diurno-highlight-box .slot-cell {
   height: 27px;
   font-size: 13px;
-  font-weight: 600;
+  font-weight: 700;
   color: #0f172a;
+}
+.diurno-highlight-box .slot-cell.empty {
+  font-weight: 400;
 }
 
 .post-boxes-row {
@@ -1212,6 +1229,20 @@ body {
     font-weight: 400 !important;
     color: #000000;
   }
+  /* Nomes dos Graduados de Serviço com negrito suave na impressão */
+  .sheet-doc .table-chefia .slot-cell[data-path^="chefia.grad"]:not(.empty) {
+    font-family: 'Segoe UI', -apple-system, BlinkMacSystemFont, 'Calibri', sans-serif;
+    font-weight: 600 !important;
+    color: #1e293b !important;
+  }
+  /* Separador muito fino entre os números da escala nos postos de serviço na impressão */
+  .sheet-doc .table-t0 .slot-cell + .slot-cell,
+  .sheet-doc .table-t3 .slot-cell + .slot-cell,
+  .sheet-doc .diurno-highlight-box .post-box-table .slot-cell + .slot-cell,
+  .sheet-doc .diurno-highlight-box .table-rendicoes .slot-cell + .slot-cell,
+  .sheet-doc .diurno-highlight-box .dilig-slots-table .slot-cell + .slot-cell {
+    border-left: 0.5px solid #94a3b8 !important;
+  }
   .sheet-doc .table-summary td,
   .sheet-doc .table-summary-hr td {
     font-size: 11.5px;
@@ -1255,12 +1286,13 @@ body {
   .sheet-doc .diurno-highlight-box .slot-cell {
     height: 23px;
     font-size: 12.5px;
-    font-weight: 600;
+    font-weight: 700 !important;
     color: #000000;
   }
   .sheet-doc .diurno-highlight-box .compact-table .slot-cell {
     height: 21px;
     font-size: 11.5px;
+    font-weight: 700 !important;
   }
 
   .sheet-doc .summary-split {

@@ -1635,10 +1635,10 @@ async function saveToDrive(options) {
       </table>
 
       <div class="efetivo-summary-line">
-        <span><strong>Dentro (elementos de serviço)</strong> - ${dentroCount}</span>
-        <span><strong>Casa (Ausências)</strong> - ${casaCount}</span>
-        <span><strong>Fora (Férias)</strong> - ${foraCount}</span>
-        <span><strong>Corpos (Total elementos)</strong> - ${corposCount}</span>
+        <span>Dentro (elementos de serviço) - <strong class="efetivo-num">${dentroCount}</strong></span>
+        <span>Casa (Ausências) - <strong class="efetivo-num">${casaCount}</strong></span>
+        <span>Fora (Férias) - <strong class="efetivo-num">${foraCount}</strong></span>
+        <span>Corpos (Total elementos) - <strong class="efetivo-num">${corposCount}</strong></span>
       </div>
 
       <div style="margin-top:8px;">

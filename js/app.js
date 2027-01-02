@@ -1,4 +1,4 @@
-/* Escala EP v1.2.68 — Interface, Login (Turnos EP), 4 Níveis de Acesso, Sincronização Drive, Diligências, Chamadas, Relatórios e Modelos de Impressão Modernos */
+/* Escala EP v1.2.69 — Interface, Login (Turnos EP), 4 Níveis de Acesso, Sincronização Drive, Diligências, Chamadas, Relatórios e Modelos de Impressão Modernos */
 (function () {
   'use strict';
 
@@ -1186,10 +1186,12 @@ async function saveToDrive(options) {
     if (dayInfo.isHoliday) tags.push(`<span class="date-tag holiday-tag">Feriado: ${esc(dayInfo.holidayName)}</span>`);
     return `
       <div class="sheet-date-box ${dayInfo.kind}">
-        <div class="date-weekday">${esc(dayInfo.weekday.toUpperCase())}</div>
-        <div class="date-main">${esc(baseDate)}</div>
-        ${tags.length ? `<div class="date-tags">${tags.join(' ')}</div>` : ''}
-        ${includeVisto ? '<div style="font-size:11px;font-weight:400;margin-top:4px;">Visto, _____________________</div>' : ''}
+        <div class="date-info-group">
+          <div class="date-weekday">${esc(dayInfo.weekday.toUpperCase())}</div>
+          <div class="date-main">${esc(baseDate)}</div>
+          ${tags.length ? `<div class="date-tags">${tags.join(' ')}</div>` : ''}
+        </div>
+        ${includeVisto ? '<div class="date-visto">Visto, _____________________</div>' : ''}
       </div>`;
   }
 
@@ -1293,6 +1295,11 @@ async function saveToDrive(options) {
 
     const sm = analysis.shiftSummary;
     const disAttr = perms.canEditEscala ? '' : 'disabled';
+    const allInfos = Object.values(analysis.elementInfoMap || {});
+    const dentroCount = allInfos.filter((i) => i.hasT0 || i.hasT1 || i.hasT2 || i.hasT3 || i.hasDiurno).length;
+    const casaCount = (analysis.byShift.FOLGAS || []).length + (analysis.byShift.FALTAS || []).length;
+    const foraCount = (analysis.byShift.FERIAS || []).length;
+    const corposCount = allInfos.length;
     const sheetEl = document.getElementById('sheetDoc');
     sheetEl.innerHTML = `
       <div class="sheet-header">
@@ -1626,6 +1633,13 @@ async function saveToDrive(options) {
           <td colspan="2" style="text-align:left;">${formatAbsenceList(analysis.byShift.FERIAS)}</td>
         </tr>
       </table>
+
+      <div class="efetivo-summary-line">
+        <span><strong>Dentro (elementos de serviço)</strong> - ${dentroCount}</span>
+        <span><strong>Casa (Ausências)</strong> - ${casaCount}</span>
+        <span><strong>Fora (Férias)</strong> - ${foraCount}</span>
+        <span><strong>Corpos (Total elementos)</strong> - ${corposCount}</span>
+      </div>
 
       <div style="margin-top:8px;">
         <label class="escala-obs-label" for="obsInput">Observações:</label>
@@ -4290,7 +4304,7 @@ async function saveToDrive(options) {
         refreshing = true;
         window.location.reload();
       });
-      navigator.serviceWorker.register('./sw.js?v=1.2.68').then((reg) => {
+      navigator.serviceWorker.register('./sw.js?v=1.2.69').then((reg) => {
         reg.update().catch(() => {});
         if (reg.waiting) {
           reg.waiting.postMessage({ type: 'SKIP_WAITING' });

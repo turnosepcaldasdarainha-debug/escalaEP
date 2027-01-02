@@ -1,4 +1,4 @@
-/* Escala EP v1.2.71 — Interface, Login (Turnos EP), 4 Níveis de Acesso, Sincronização Drive, Diligências, Chamadas, Relatórios e Modelos de Impressão Modernos */
+/* Escala EP v1.2.72 — Interface, Login (Turnos EP), 4 Níveis de Acesso, Sincronização Drive, Diligências, Chamadas, Relatórios e Modelos de Impressão Modernos */
 (function () {
   'use strict';
 
@@ -4307,7 +4307,7 @@ async function saveToDrive(options) {
         refreshing = true;
         window.location.reload();
       });
-      navigator.serviceWorker.register('./sw.js?v=1.2.71').then((reg) => {
+      navigator.serviceWorker.register('./sw.js?v=1.2.72').then((reg) => {
         reg.update().catch(() => {});
         if (reg.waiting) {
           reg.waiting.postMessage({ type: 'SKIP_WAITING' });

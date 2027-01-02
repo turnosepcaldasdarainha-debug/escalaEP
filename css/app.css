@@ -1,4 +1,4 @@
-/* Escala EP v1.2.71 — Modelo Híbrido (Base Limpa + Cabeçalhos #334155), Relatórios e Impressão A4 com Marca de Furação (148.5mm) */
+/* Escala EP v1.2.72 — Modelo Híbrido (Base Limpa + Cabeçalhos #334155), Relatórios e Impressão A4 com Marca de Furação (148.5mm) */
 :root {
   --bg: #f1f5f9;
   --card: #ffffff;
@@ -441,10 +441,14 @@ body {
   font-size: 10px;
 }
 .diurno-highlight-box .slot-cell {
-  height: 27px;
-  font-size: 13px;
+  height: 29px;
+  font-size: 15px;
   font-weight: 700;
   color: #0f172a;
+}
+.diurno-highlight-box .compact-table .slot-cell {
+  height: 27px;
+  font-size: 14px;
 }
 .diurno-highlight-box .slot-cell.empty {
   font-weight: 400;
@@ -1284,14 +1288,14 @@ body {
     font-size: 8.8px;
   }
   .sheet-doc .diurno-highlight-box .slot-cell {
-    height: 23px;
-    font-size: 12.5px;
+    height: 24px;
+    font-size: 14px;
     font-weight: 700 !important;
     color: #000000;
   }
   .sheet-doc .diurno-highlight-box .compact-table .slot-cell {
-    height: 21px;
-    font-size: 11.5px;
+    height: 22px;
+    font-size: 12.8px;
     font-weight: 700 !important;
   }
 

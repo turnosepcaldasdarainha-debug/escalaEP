@@ -1296,8 +1296,8 @@ async function saveToDrive(options) {
     const sm = analysis.shiftSummary;
     const disAttr = perms.canEditEscala ? '' : 'disabled';
     const allInfos = Object.values(analysis.elementInfoMap || {});
-    const dentroCount = allInfos.filter((i) => i.hasT0 || i.hasT1 || i.hasT2 || i.hasT3 || i.hasDiurno).length;
-    const casaCount = (analysis.byShift.FOLGAS || []).length + (analysis.byShift.FALTAS || []).length;
+    const dentroCount = allInfos.filter((i) => i.hasT1 || i.hasT2 || i.hasDiurno).length;
+    const casaCount = allInfos.filter((i) => Array.isArray(i.codes) && i.codes.includes('A')).length;
     const foraCount = (analysis.byShift.FERIAS || []).length;
     const corposCount = allInfos.length;
     const sheetEl = document.getElementById('sheetDoc');
